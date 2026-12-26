@@ -476,6 +476,23 @@ def track(item, cfg, queue):
         mine = [q for q in queue if q.get("seriesId") == sid and q.get("seasonNumber") == season]
     if replaced and not mine:
         return _finish(item, files, cfg)
+    if not mine:
+        # Sicherheitsnetz: derselbe Download hängt bei einem anderen Titel in der Warteschlange (falsch zugeordnetes Release).
+        # Er würde sonst dort importiert. Entfernen und als Fehler melden.
+        try:
+            wanted = (json.loads(item["cand"] or "{}") or {}).get("title")
+        except (ValueError, AttributeError):
+            wanted = None
+        strays = [q for q in queue if wanted and q.get("title") == wanted]
+        if strays:
+            for q in strays:
+                try:
+                    arr.call(system, "DELETE", f"/queue/{q['id']}", removeFromClient="true", blocklist="false")
+                except arr.ArrError as e:
+                    db.log("warn", system, item["title"], f"Falsch zugeordneten Download nicht entfernt: {e}")
+            msg = f"{system.capitalize()} ordnet den Download einem anderen Titel zu, entfernt: {wanted}"
+            db.update_item(item["id"], state="fehler", note=msg[:300], last_search=now)
+            return db.log("warn", system, item["title"], msg)
     failed = [q for q in mine if "fail" in str(q.get("trackedDownloadState", "")).lower()
               or str(q.get("status", "")).lower() == "failed"]
     if failed:

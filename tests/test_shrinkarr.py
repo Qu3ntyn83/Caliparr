@@ -612,3 +612,22 @@ def test_movie_check_rejects_other_films():
     assert ok("Terminator.4.Die.Erloesung.2009.German.DL.1080p.BDRip.h265", {"titles": ["Terminator: Die Erlösung", "Terminator Salvation"], "years": [2009]})
     assert ok("Was.Radarr.anders.nennt.German.DL.1080p", {"titles": ["Titel A"], "years": [2010]}, movieTitles=["Titel A"])
     assert ok("Egal.German.1080p", {"season": 2, "titles": ["X"]}) and ok("Egal.German.1080p", {})   # Serien und alter Kontext: keine Prüfung
+
+
+def test_download_mapped_to_other_title(fresh):
+    """Release, das Radarr einem anderen Film zuordnet: wird nicht gewählt; hängt es doch dort in der Warteschlange,
+    wird es entfernt und als Fehler gemeldet statt ewig als unterwegs zu stehen."""
+    assert not rules.mapped_check({"mappedMovieId": 7}, {"params": {"movieId": 3}})[0]
+    assert rules.mapped_check({"mappedMovieId": 3}, {"params": {"movieId": 3}})[0]
+    assert rules.mapped_check({}, {"params": {"movieId": 3}})[0] and rules.mapped_check({"mappedMovieId": 0}, {"params": {"movieId": 3}})[0]
+    assert not rules.mapped_check({"mappedSeriesId": 9}, {"params": {"seriesId": 2, "seasonNumber": 1}})[0]
+    db.save_settings({"dry_run": False, "quality_mode": "same_quality"})
+    engine.run()
+    dune = by_title()["Dune (2021)"]
+    rec = next(r for r in mock_arr.S["queue"]["radarr"] if str(r["movieId"]) == dune["ref"])
+    rec["movieId"] = 999                                    # Radarr führt den Download unter einem anderen Film
+    engine.track_all(db.settings())
+    after = by_title()["Dune (2021)"]
+    assert after["state"] == "fehler" and "anderen Titel" in after["note"]
+    assert rec not in mock_arr.S["queue"]["radarr"]
+    assert httpx.get(MOCK + "/_state").json()["commands"][-1]["name"] == "QueueDelete"

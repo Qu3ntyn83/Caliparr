@@ -210,6 +210,16 @@ def _norms(text):
     return out
 
 
+def mapped_check(r, ctx):
+    """Ordnet Radarr/Sonarr das Release selbst einem anderen Film oder einer anderen Serie der Bibliothek zu?"""
+    params = ctx.get("params") or {}
+    for field, want in (("mappedMovieId", params.get("movieId")), ("mappedSeriesId", params.get("seriesId"))):
+        got = r.get(field)
+        if want and got and int(got) != int(want):
+            return False, "gehört laut Radarr/Sonarr zu einem anderen Titel der Bibliothek"
+    return True, ""
+
+
 def movie_check(r, ctx):
     """Gehört das Release wirklich zu diesem Film? Radarr ordnet Suchtreffer auch über die Kennung des Indexers zu;
     ist die dort falsch, kommt ein anderer Film (Vorgänger, Remake, Namensvetter) ohne Ablehnung durch.
@@ -260,6 +270,7 @@ def choose(releases, ctx, cfg):
         same_res = q["resolution"] and res_bucket(q["resolution"]) == res_bucket(ctx["resolution"])
         checks = [
             scope_check(r, ctx),
+            mapped_check(r, ctx),
             movie_check(r, ctx),
             (mode != "same_quality" or q["id"] == ctx["quality_id"], f"andere Qualitätsstufe ({q['name']})"),
             (mode == "same_quality" or same_res, f"andere Auflösung ({q['name']})"),
@@ -298,6 +309,7 @@ def _choose_in_range(releases, ctx, cfg, target, lo, hi, quality_checks, no_av1=
         q = quality_of(r)
         checks = [
             scope_check(r, ctx),
+            mapped_check(r, ctx),
             movie_check(r, ctx),
             *quality_checks(q),
             (r.get("downloadAllowed") is not False, "Download nicht erlaubt"),
