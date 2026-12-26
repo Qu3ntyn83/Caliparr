@@ -74,6 +74,10 @@ Danach `docker compose up -d`. Angegeben wird der Pfad auf dem Docker-Host, nich
 - Ob es geklappt hat, steht im Protokoll. Fehlt das Schreibrecht, steht dort eine Warnung.
 - Emby übernimmt die Änderung erst beim nächsten Bibliotheks-Scan (Geplante Aufgaben → Medienbibliothek scannen).
 
+## Papierkorb leeren
+
+Ersetzte Dateien liegen im Papierkorb von Radarr/Sonarr, bis er geleert wird; erst dann ist der Platz frei. Für jeden über `RADARR_BIN`, `SONARR_BIN` oder `EXTRA_BIN` eingebundenen Ordner zeigt **Einstellungen → Papierkorb** Anzahl und Größe der Dateien und bietet **Leeren** an. Wahlweise bleibt liegen, was jünger ist als eine Anzahl Tage, damit sich die letzten Ersetzungen noch zurückholen lassen. Leeren löscht endgültig. Die Emby-Marker bleiben stehen.
+
 ## Installation
 
 ```bash

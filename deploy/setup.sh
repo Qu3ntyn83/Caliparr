@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Shrinkarr auf einem Docker-Host einrichten oder aktualisieren. Aufruf im entpackten Projektordner: sudo bash deploy/setup.sh
+# Shrinkarr auf einem Docker-Host einrichten oder aktualisieren. Aufruf im Projektordner: sudo bash deploy/setup.sh
 set -euo pipefail
 
 APP_DIR=/opt/shrinkarr
