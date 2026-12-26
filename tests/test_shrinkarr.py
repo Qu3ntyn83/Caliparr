@@ -568,3 +568,15 @@ def test_vanished_download_and_self_import(fresh):
         assert engine._failed_in_history(it, "radarr") == ""            # alter Fehlschlag vor dem Laden zählt nicht
     finally:
         mock_arr.S.pop("history", None)
+
+
+def test_channel_in_progress_note(fresh):
+    """Unterwegs nennt den Weg: Usenet oder Torrent, Download-Client und Indexer."""
+    db.save_settings({"dry_run": False, "quality_mode": "same_quality"})
+    engine.run()
+    for rec in mock_arr.S["queue"]["radarr"]:
+        rec.update(size=4 * GB, sizeleft=2 * GB, timeleft="00:05:00", protocol="usenet", downloadClient="SABnzbd", indexer="Beispiel (Prowlarr)")
+    engine.track_all(db.settings())
+    assert by_title()["Dune (2021)"]["note"] == "Usenet · SABnzbd · von Beispiel (Prowlarr) · lädt 50 % · noch 00:05:00"
+    assert engine._channel({"protocol": "torrent", "downloadClient": "qBittorrent"}) == "Torrent · qBittorrent"
+    assert engine._channel({}) == ""

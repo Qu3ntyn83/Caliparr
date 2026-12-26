@@ -409,6 +409,14 @@ def _queue_msg(rec):
     return next((m.strip()[:160] for m in msgs if m and m.strip()), "")
 
 
+def _channel(rec):
+    """Über welchen Weg geladen wird: Usenet oder Torrent, Download-Client und Indexer, soweit Sonarr/Radarr sie nennen."""
+    proto = {"usenet": "Usenet", "torrent": "Torrent"}.get(str(rec.get("protocol", "")).lower(), "")
+    parts = [proto, str(rec.get("downloadClient") or "").strip()]
+    indexer = str(rec.get("indexer") or "").strip()
+    return " · ".join(p for p in parts if p) + (f" · von {indexer}" if indexer else "")
+
+
 def _progress(mine):
     """Stand des Downloads aus der Warteschlange von Sonarr/Radarr, als kurzer Text für die Ansicht 'Unterwegs'."""
     recs = list({(q.get("downloadId") or id(q)): q for q in mine}.values())
@@ -499,7 +507,7 @@ def track(item, cfg, queue):
                 db.log("warn", system, item["title"], str(e))
         return None
     if mine:
-        note = _progress(mine)
+        note = " · ".join(x for x in (_channel(mine[0]), _progress(mine)) if x)
         if note and note != item["note"]:
             db.update_item(item["id"], note=note)
         return None
