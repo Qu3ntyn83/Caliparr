@@ -116,10 +116,6 @@ pip install -r requirements.txt pytest
 python -m pytest -q tests
 ```
 
-## Unterstützen
-
-[Buy me a coffee](#)
-
 ## Lizenz
 
 MIT
