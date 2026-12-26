@@ -127,3 +127,44 @@ def test_scheduler_tick_survives_bin_failure(root, monkeypatch):
     monkeypatch.setattr(bins, "protect", lambda: 1 / 0)
     assert main._tick("gestern") == "gestern"                         # Zeitplan läuft weiter
     assert any("ZeroDivisionError" in msg for _, msg in events())
+
+
+def test_empty_bin_keeps_markers_and_young_files(root, monkeypatch):
+    monkeypatch.setenv("RADARR_BIN", "/medien/filme/papierkorb")
+    b = root / "radarr"
+    (b / "Film A").mkdir(parents=True)
+    bins.protect()
+    old, young = b / "Film A" / "alt.mkv", b / "neu.mkv"
+    old.write_bytes(b"x" * 3000)
+    young.write_bytes(b"y" * 500)
+    os.utime(old, (time.time() - 5 * 86400,) * 2)
+    outside = root / "draussen.mkv"
+    outside.write_bytes(b"z")
+    (b / "link").symlink_to(outside)
+    os.utime(b / "link", (time.time() - 5 * 86400,) * 2, follow_symlinks=False)
+    u = bins.usage()[0]
+    assert u["slot"] == "radarr" and u["mounted"] and u["files"] == 3 and u["bytes"] >= 3500
+    r = bins.empty("radarr", older_than_days=2)
+    assert r["files"] == 2 and r["kept"] == 1 and not old.exists() and young.exists()
+    assert outside.exists() and not (b / "link").is_symlink()          # Verknüpfung weg, Ziel unberührt
+    assert not (b / "Film A").exists()                                 # leerer Unterordner entfernt
+    r = bins.empty("radarr")
+    assert r["files"] == 1 and not young.exists()
+    assert (b / ".ignore").exists() and (b / ".embyignore").exists()   # Emby-Marker bleiben
+    assert bins.usage()[0]["files"] == 0
+    with pytest.raises(ValueError):
+        bins.empty("sonarr")                                           # nicht eingebunden
+    with pytest.raises(ValueError):
+        bins.empty("../etc")
+
+
+def test_bins_api(root, monkeypatch):
+    from fastapi.testclient import TestClient
+    from app.main import app
+    monkeypatch.setenv("SONARR_BIN", "/medien/serien/papierkorb")
+    (root / "sonarr").mkdir()
+    (root / "sonarr" / "a.mkv").write_bytes(b"x" * 10)
+    with TestClient(app) as c:
+        assert c.get("/api/bins").json()[0]["files"] == 1
+        assert c.post("/api/bins/radarr/empty").status_code == 404
+        assert c.post("/api/bins/sonarr/empty").json()["files"] == 1

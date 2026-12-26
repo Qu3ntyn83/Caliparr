@@ -163,6 +163,30 @@ async function loadLog() {
   }
 }
 
+const BIN_NAME = { radarr: "Filme (Radarr)", sonarr: "Serien (Sonarr)", extra: "Weiterer Ordner" };
+async function loadBins() {
+  const rows = await api("/bins"), box = $("#binList"); box.innerHTML = "";
+  if (!rows.length) { box.append(el("p", "sub", "Kein Papierkorb eingebunden. RADARR_BIN und SONARR_BIN in der .env setzen, dann docker compose up -d.")); return; }
+  for (const b of rows) {
+    const line = el("div", "actions"), btn = el("button", "", "Leeren");
+    btn.type = "button"; btn.disabled = !b.mounted || !b.files;
+    line.append(btn, el("span", "", `${BIN_NAME[b.slot]} · ${b.host} · ` + (b.mounted ? `${b.files} Dateien, ${size(b.bytes)}`
+      + (b.newest_h != null ? `, jüngste vor ${nf(b.newest_h, 0)} h` : "") : "nicht eingebunden")));
+    btn.onclick = async () => {
+      const days = Number($("#binDays").value) || 0;
+      if (!confirm(`${BIN_NAME[b.slot]}: ${b.host}\n` + (days ? `Alles löschen, was älter ist als ${days} Tage.` : `Alle ${b.files} Dateien (${size(b.bytes)}) löschen.`)
+        + "\nDas lässt sich nicht rückgängig machen. Fortfahren?")) return;
+      btn.disabled = true;
+      try {
+        const r = await api(`/bins/${b.slot}/empty?older_than_days=${days}`, { method: "POST" });
+        toast(`${r.files} Dateien gelöscht, ${size(r.bytes)} frei` + (r.kept ? `, ${r.kept} jüngere behalten` : "") + (r.errors ? `, ${r.errors} Fehler` : ""));
+      } catch (e) { toast(e.message); }
+      loadBins().catch(e => toast(e.message));
+    };
+    box.append(line);
+  }
+}
+
 const RES = ["2160", "1080", "720", "480"], COD = ["h264", "h265", "av1"];
 async function loadSettings() {
   const cfg = await api("/settings"), f = $("#form");
@@ -192,7 +216,7 @@ document.querySelectorAll(".tabs button").forEach(b => b.onclick = () => {
   document.querySelectorAll(".tabs button").forEach(x => x.setAttribute("aria-selected", x === b));
   document.querySelectorAll(".view").forEach(v => v.hidden = v.id !== "view-" + b.dataset.view);
   if (b.dataset.view === "protokoll") loadLog().catch(e => toast(e.message));
-  if (b.dataset.view === "einstellungen") loadSettings().catch(e => toast(e.message));
+  if (b.dataset.view === "einstellungen") { loadSettings().catch(e => toast(e.message)); loadBins().catch(e => toast(e.message)); }
   if (b.dataset.view === "titel") loadItems().catch(e => toast(e.message));
 });
 $("#btnRun").onclick = () => api("/run", { method: "POST" }).then(loadStatus).catch(e => toast(e.message));

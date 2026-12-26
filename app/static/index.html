@@ -64,6 +64,12 @@
   </section>
 
   <section id="view-einstellungen" class="view" hidden>
+    <fieldset id="bins">
+      <legend>Papierkorb</legend>
+      <p class="sub">Ersetzte Dateien liegen hier, bis du leerst. Erst danach ist der Platz frei. Leeren lässt sich nicht rückgängig machen.</p>
+      <label>Nur leeren, was älter ist als (Tage)<input id="binDays" type="number" min="0" value="0"></label>
+      <div id="binList"></div>
+    </fieldset>
     <form id="form" autocomplete="off">
       <fieldset>
         <legend>Verbindungen</legend>

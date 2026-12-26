@@ -58,3 +58,72 @@ def protect():
         if created or _last.get(slot) == "fehler":
             db.log("info", system, "", f"Papierkorb {host} vor Emby versteckt (.ignore, .embyignore)")
         _last[slot] = "ok"
+
+
+def _slots():
+    return [(slot, os.environ.get(env, "").strip(), os.path.join(ROOT, slot)) for slot, env in SLOTS.items()
+            if os.environ.get(env, "").strip()]
+
+
+def _walk(folder):
+    """Alle Dateien im Papierkorb außer den Emby-Markern in der obersten Ebene; Verknüpfungen werden nicht verfolgt."""
+    for root, dirs, files in os.walk(folder, followlinks=False):
+        for name in files:
+            if root == folder and name in FILES:
+                continue
+            path = os.path.join(root, name)
+            try:
+                st = os.lstat(path)
+            except OSError:
+                continue
+            yield path, st.st_size, st.st_mtime
+
+
+def usage():
+    """Je eingebundenem Papierkorb: Ordner auf dem Host, Anzahl Dateien, Größe, Alter der jüngsten Datei in Stunden."""
+    out, now = [], time.time()
+    for slot, host, folder in _slots():
+        info = {"slot": slot, "host": host, "mounted": os.path.isdir(folder), "files": 0, "bytes": 0, "newest_h": None}
+        if info["mounted"]:
+            newest = 0
+            for _, size, mtime in _walk(folder):
+                info["files"] += 1
+                info["bytes"] += size
+                newest = max(newest, mtime)
+            info["newest_h"] = round((now - newest) / 3600, 1) if newest else None
+        out.append(info)
+    return out
+
+
+def empty(slot, older_than_days=0):
+    """Löscht den Inhalt eines eingebundenen Papierkorbs endgültig. Mit older_than_days bleibt Jüngeres liegen.
+    Die Emby-Marker bleiben stehen. Liefert Anzahl und Größe des Gelöschten und was liegen blieb."""
+    match = [s for s in _slots() if s[0] == slot]
+    if not match:
+        raise ValueError("Dieser Papierkorb ist nicht eingebunden")
+    _, host, folder = match[0]
+    if not os.path.isdir(folder) or os.path.islink(folder):
+        raise ValueError(f"{host} ist nicht eingebunden")
+    cutoff = time.time() - max(0, float(older_than_days)) * 86400
+    done = {"files": 0, "bytes": 0, "kept": 0, "errors": 0}
+    for path, size, mtime in list(_walk(folder)):
+        if mtime > cutoff:
+            done["kept"] += 1
+            continue
+        try:
+            os.unlink(path)
+            done["files"] += 1
+            done["bytes"] += size
+        except OSError:
+            done["errors"] += 1
+    for root, dirs, _ in os.walk(folder, topdown=False, followlinks=False):      # leere Unterordner mit entfernen
+        for d in dirs:
+            try:
+                os.rmdir(os.path.join(root, d))
+            except OSError:
+                pass
+    db.log("warn" if done["errors"] else "ok", "" if slot == "extra" else slot, "",
+           f"Papierkorb {host} geleert: {done['files']} Dateien, {done['bytes'] / 1024 ** 3:.1f} GB"
+           + (f"; {done['kept']} jüngere behalten" if done["kept"] else "")
+           + (f"; {done['errors']} ließen sich nicht löschen" if done["errors"] else ""))
+    return done

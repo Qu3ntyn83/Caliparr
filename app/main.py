@@ -14,7 +14,7 @@ from fastapi.staticfiles import StaticFiles
 
 from . import arr, bins, db, engine
 
-VERSION = "0.7.4"
+VERSION = "0.8.0"
 STATIC = os.path.join(os.path.dirname(__file__), "static")
 WEB_USER, WEB_PASS = os.environ.get("WEB_USER", ""), os.environ.get("WEB_PASS", "")
 _stop = threading.Event()
@@ -229,6 +229,21 @@ def run(background: BackgroundTasks, scan_only: bool = False):
 NEUTRAL = {"radarr_url", "radarr_api_key", "sonarr_url", "sonarr_api_key", "dry_run", "auto_enabled", "run_at",
            "max_searches", "max_grabs", "max_active", "cooldown_days", "require_recycle_bin", "force_import",
            "import_wait_min", "give_up_hours", "exclude_tag", "german_ep_per_run"}
+
+
+@app.get("/api/bins")
+def bins_usage():
+    return bins.usage()
+
+
+@app.post("/api/bins/{slot}/empty")
+def bins_empty(slot: str, older_than_days: float = 0):
+    if engine.STATUS["running"]:
+        raise HTTPException(409, "Während eines Laufs wird nichts geleert")
+    try:
+        return bins.empty(slot, older_than_days)
+    except ValueError as e:
+        raise HTTPException(404, str(e))
 
 
 @app.get("/api/settings")
