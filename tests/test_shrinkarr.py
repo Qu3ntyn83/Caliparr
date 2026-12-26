@@ -580,3 +580,35 @@ def test_channel_in_progress_note(fresh):
     assert by_title()["Dune (2021)"]["note"] == "Usenet · SABnzbd · von Beispiel (Prowlarr) · lädt 50 % · noch 00:05:00"
     assert engine._channel({"protocol": "torrent", "downloadClient": "qBittorrent"}) == "Torrent · qBittorrent"
     assert engine._channel({}) == ""
+
+
+def test_movie_check_rejects_other_films():
+    mav = {"titles": ["Top Gun: Maverick", "Top Gun Maverick", "Top Gun 2"], "years": [2022, None]}
+    ok = lambda title, ctx, **kw: rules.movie_check({"title": title, **kw}, ctx)[0]
+    assert ok("Top.Gun.Maverick.2022.German.DL.2160p.UHD.BluRay.x265-GRP", mav)
+    assert ok("Top.Gun.Maverick.German.DL.1080p.BluRay.x264-GRP", mav)                 # ohne Jahr, Titel passt
+    assert not ok("Top.Gun.1986.German.DL.2160p.UHD.BluRay.x265-GRP", mav)             # Vorgänger
+    assert not ok("Top.Gun.German.DL.2160p.UHD.BluRay.x265-GRP", mav)                  # Vorgänger ohne Jahr
+    assert not ok("Top.Gun.Remastered.German.DL.1080p.BluRay.x264", mav)
+    old = {"titles": ["Top Gun", "Top Gun - Sie fürchten weder Tod noch Teufel"], "years": [1986]}
+    assert ok("Top.Gun.1986.German.DL.1080p.BluRay.x264", old) and ok("Top.Gun.German.DL.1080p.BluRay.x264", old)
+    assert not ok("Top.Gun.Maverick.2022.German.DL.1080p.BluRay.x264", old)
+    lotr = {"titles": ["Der Herr der Ringe - Die Gefährten", "The Lord of the Rings: The Fellowship of the Ring"], "years": [2001]}
+    assert ok("Der.Herr.der.Ringe.Die.Gefaehrten.Extended.2001.German.DL.1080p.BluRay.x265-GRP", lotr)
+    assert ok("Der.Herr.der.Ringe.Die.Gefahrten.EXTENDED.German.DL.1080p.BluRay.x264", lotr)
+    assert ok("The.Lord.of.the.Rings.The.Fellowship.of.the.Ring.2001.EE.German.DL.1080p", lotr)
+    assert not ok("Der.Herr.der.Ringe.1978.German.DL.1080p.BluRay.x264", lotr)         # Zeichentrickfilm
+    assert not ok("Der.Herr.der.Ringe.Die.zwei.Tuerme.2002.Extended.German.DL.1080p", lotr)      # Fortsetzung, ein Jahr später
+    towers = {"titles": ["Der Herr der Ringe - Die zwei Türme"], "years": [2002]}
+    assert not ok("Der.Herr.der.Ringe.Die.Gefaehrten.2001.Extended.German.DL.1080p", towers)
+    assert not ok("Der.Herr.der.Ringe.Die.Gefaehrten.Extended.German.DL.1080p", towers)
+    assert not ok("Die.Gefaehrten.German.DL.1080p.WEB.x264", lotr)                     # Namensvetter ohne Jahr
+    # Titel, die selbst wie ein Jahr aussehen
+    assert ok("1917.2019.German.DL.1080p.BluRay.x264", {"titles": ["1917"], "years": [2019]})
+    assert ok("1917.German.DL.1080p.BluRay.x264", {"titles": ["1917"], "years": [2019]})
+    assert ok("Blade.Runner.2049.2017.German.DL.1080p", {"titles": ["Blade Runner 2049"], "years": [2017]})
+    assert not ok("Blade.Runner.1982.Final.Cut.German.DL.1080p", {"titles": ["Blade Runner 2049"], "years": [2017]})
+    # deutscher Titel, den Radarr nicht kennt: das Jahr genügt
+    assert ok("Terminator.4.Die.Erloesung.2009.German.DL.1080p.BDRip.h265", {"titles": ["Terminator: Die Erlösung", "Terminator Salvation"], "years": [2009]})
+    assert ok("Was.Radarr.anders.nennt.German.DL.1080p", {"titles": ["Titel A"], "years": [2010]}, movieTitles=["Titel A"])
+    assert ok("Egal.German.1080p", {"season": 2, "titles": ["X"]}) and ok("Egal.German.1080p", {})   # Serien und alter Kontext: keine Prüfung

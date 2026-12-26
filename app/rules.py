@@ -1,5 +1,6 @@
 """Auswahlregeln: reine Funktionen ohne Netzwerk, damit sie sich vollständig testen lassen."""
 import re
+import unicodedata
 
 # Mindest-Gesamtbitrate in kbit/s je Auflösung und Codec. Darunter wird nichts geladen.
 DEFAULT_FLOORS = {
@@ -187,6 +188,52 @@ def scope_check(r, ctx):
             and (numbers is None or list(numbers) == [ctx["episode"]])), "nicht genau diese Folge"
 
 
+_UML = str.maketrans({"ä": "ae", "ö": "oe", "ü": "ue", "ß": "ss"})
+_UML_PLAIN = str.maketrans({"ä": "a", "ö": "o", "ü": "u", "ß": "ss"})
+_YEAR = re.compile(r"^(19|20)\d\d$")
+_AFTER_TITLE = re.compile(
+    r"^((19|20)\d\d|german|deutsch|ger|dl|dual|ml|multi|eng|english|subbed|dubbed|synced|2160p|1080[pi]|720p|576p|480p|uhd|4k"
+    r"|hdr\w*|dv|bluray|blu|bd|bdrip|brrip|web|webdl|webrip|webhd|hdtv|dvd|dvdrip|remux|complete|x26[45]|h26[45]|hevc|avc|av1"
+    r"|ac3d?|dts|eac3|aac|extended|uncut|unrated|remastered|directors?|dc|theatrical|kinofassung|langfassung|imax|special"
+    r"|edition|proper|repack|internal|retail|3d|h?sbs|hou|limited|final|cut|se|ee|open|mastered|restored|anniversary)$", re.I)
+
+
+def _norms(text):
+    """Schreibweisen eines Titels ohne Satzzeichen: Umlaute als ae/oe/ue und als a/o/u, Akzente entfernt, & als und/and."""
+    out = set()
+    for table in (_UML, _UML_PLAIN):
+        t = unicodedata.normalize("NFKD", (text or "").lower().translate(table))
+        t = "".join(c for c in t if not unicodedata.combining(c))
+        for amp in ("und", "and", ""):
+            out.add(re.sub(r"[^a-z0-9]", "", t.replace("&", amp)))
+    out.discard("")
+    return out
+
+
+def movie_check(r, ctx):
+    """Gehört das Release wirklich zu diesem Film? Radarr ordnet Suchtreffer auch über die Kennung des Indexers zu;
+    ist die dort falsch, kommt ein anderer Film (Vorgänger, Remake, Namensvetter) ohne Ablehnung durch.
+
+    Zulässig ist ein Release, wenn sein Name mit einem bekannten Titel des Films beginnt und kein fremdes Jahr trägt,
+    oder wenn es genau das Erscheinungsjahr des Films trägt. Ohne Titel-Treffer und ohne passendes Jahr: anderer Film.
+    """
+    titles = ctx.get("titles")
+    if ctx.get("season") is not None or not titles:
+        return True, ""
+    known = set().union(*(_norms(t) for t in titles))
+    wanted = {int(y) for y in ctx.get("years") or () if y}
+    fits = lambda years: not wanted or any(abs(y - w) <= 1 for y in years for w in wanted)
+    tokens = [t for t in re.split(r"[ ._\-\[\]()]+", r.get("title") or "") if t]
+    for i in range(len(tokens), 0, -1):                      # längster Titel-Anfang zuerst
+        if (i == len(tokens) or _AFTER_TITLE.match(tokens[i])) and _norms(" ".join(tokens[:i])) & known:
+            years = {int(t) for t in tokens[i:] if _YEAR.match(t)}
+            return (not years or fits(years)), "anderer Film (Jahr passt nicht)"
+    if any(_norms(t) & known for t in r.get("movieTitles") or []):
+        return True, ""
+    years = {int(t) for t in tokens if _YEAR.match(t)}
+    return bool(years & wanted), "anderer Film (Titel passt nicht)"       # hier genau: Fortsetzungen liegen oft ein Jahr auseinander
+
+
 def _smallest(ok, cfg):
     """Kleinstes zulässiges Release; 'Deutsch bevorzugen' und 'Usenet bevorzugen' gewinnen auch gegen ein kleineres anderes."""
     usenet = lambda r: 0 if r.get("protocol") == "usenet" else 1
@@ -213,6 +260,7 @@ def choose(releases, ctx, cfg):
         same_res = q["resolution"] and res_bucket(q["resolution"]) == res_bucket(ctx["resolution"])
         checks = [
             scope_check(r, ctx),
+            movie_check(r, ctx),
             (mode != "same_quality" or q["id"] == ctx["quality_id"], f"andere Qualitätsstufe ({q['name']})"),
             (mode == "same_quality" or same_res, f"andere Auflösung ({q['name']})"),
             (mode != "same_tier" or source_ok(ctx.get("source") or "", q["source"]), f"schlechtere Quelle ({q['name']})"),
@@ -250,6 +298,7 @@ def _choose_in_range(releases, ctx, cfg, target, lo, hi, quality_checks, no_av1=
         q = quality_of(r)
         checks = [
             scope_check(r, ctx),
+            movie_check(r, ctx),
             *quality_checks(q),
             (r.get("downloadAllowed") is not False, "Download nicht erlaubt"),
             ((lang_check or (lambda rel: language_ok(rel, cfg["language_mode"], ctx.get("langs") or ())))(r),

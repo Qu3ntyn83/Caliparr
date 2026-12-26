@@ -170,6 +170,9 @@ def _prepare(item, cfg):
         ctx = {"cur_size": int(f.get("size") or 0), "quality_id": item["quality_id"], "kind": item["kind"],
                "resolution": item["resolution"], "runtime_sec": item["runtime_sec"], "source": item["source"],
                "langs": rules.audio_langs(f), "files": [f.get("id")], "episodes": 1, "hdr": _is_hdr(f),
+               "titles": [t for t in [m.get("title"), m.get("originalTitle")]
+                          + [a.get("title") for a in m.get("alternateTitles") or []] if t],
+               "years": [m.get("year"), m.get("secondaryYear")],
                "params": {"movieId": int(item["ref"])}}
         return ctx if f and item["eligible"] else None
     sid, season, files = _season_files(item)
