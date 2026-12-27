@@ -130,6 +130,7 @@ function row(it) {
   if (it.state !== "geladen" && !["importiert", "warnung", "ausgeschlossen"].includes(it.state)) act("Suchen", "search");
   if (!["geladen", "ausgeschlossen", "importiert", "warnung"].includes(it.state)) act("Ausschließen", "exclude");
   if (["ausgeschlossen", "fehler", "warnung", "importiert"].includes(it.state)) act("Zurücksetzen", "reset");
+  if (it.state === "geladen") act("Verwerfen", "reset");
   const [num, unit] = size(it.cur_size).split(" ");
   const sz = el("div", "size", num + " " + unit);
   sz.append(el("small", "", it.kbps ? nf(it.kbps / 1000) + " Mbit/s" : ""));

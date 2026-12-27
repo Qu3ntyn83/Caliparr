@@ -631,3 +631,21 @@ def test_download_mapped_to_other_title(fresh):
     assert after["state"] == "fehler" and "anderen Titel" in after["note"]
     assert rec not in mock_arr.S["queue"]["radarr"]
     assert httpx.get(MOCK + "/_state").json()["commands"][-1]["name"] == "QueueDelete"
+
+
+def test_vanished_download_becomes_error_after_an_hour(fresh):
+    db.save_settings({"dry_run": False, "quality_mode": "same_quality"})
+    engine.run()
+    dune = by_title()["Dune (2021)"]
+    mock_arr.S["queue"]["radarr"] = [r for r in mock_arr.S["queue"]["radarr"] if str(r["movieId"]) != dune["ref"]]
+    engine.track_all(db.settings())
+    assert by_title()["Dune (2021)"]["state"] == "geladen"                  # frisch geladen: noch Geduld
+    db.update_item(dune["id"], grab_ts=time.time() - 3700)
+    engine.track_all(db.settings())
+    after = by_title()["Dune (2021)"]
+    assert after["state"] == "fehler" and "verschwunden" in after["note"]
+    from fastapi.testclient import TestClient
+    from app.main import app
+    other = next(i for i in db.items("state='geladen'"))
+    with TestClient(app) as c:
+        assert c.post(f"/api/items/{other['id']}/reset").json()["state"] == "neu"   # Verwerfen aus Unterwegs

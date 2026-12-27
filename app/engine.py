@@ -536,6 +536,12 @@ def track(item, cfg, queue):
         if msg:
             db.update_item(item["id"], state="fehler", note=msg, last_search=now)
             return db.log("warn", system, item["title"], msg)
+    current = {f.get("id") for f in (files if isinstance(files, list) else [files]) if f}
+    if not mine and old and old <= current and now - item["grab_ts"] > 3600:
+        # nichts ersetzt und seit einer Stunde kein Download mehr in der Warteschlange: nicht tagelang als unterwegs führen
+        msg = "Download ist aus der Warteschlange verschwunden, ohne importiert zu werden"
+        db.update_item(item["id"], state="fehler", note=msg, last_search=now)
+        return db.log("warn", system, item["title"], msg)
     if not mine and now - item["grab_ts"] > cfg["give_up_hours"] * 3600:
         if system == "sonarr" and files and old - {f["id"] for f in files}:
             return _finish(item, files, cfg)   # Staffel nur teilweise ersetzt: abschließen und Ergebnis prüfen
