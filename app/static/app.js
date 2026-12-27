@@ -44,13 +44,15 @@ async function loadStatus() {
   $("#modeInfo").textContent = MODES[s.mode][1];
   $("#btnScan").disabled = s.running;
   $("#btnRun").disabled = !!s.stopping;
-  $("#btnRun").textContent = s.stopping ? "Stoppt …" : s.running ? "Stoppen" : "Lauf starten";
+  $("#btnRun").textContent = s.stopping ? "Stoppt …" : s.running ? "Stoppen" : s.mode === "manual" ? "Jetzt suchen" : "Zusätzlich jetzt suchen";
   $("#btnRun").classList.toggle("stop", !!s.running);
+  $("#btnRun").classList.toggle("primary", s.running || s.mode === "manual");     // im Selbstlauf ist der Knopf nur eine Zugabe
   const last = s.last_run ? `Letzter Lauf ${new Date(s.last_run * 1000).toLocaleString("de-DE", { dateStyle: "short", timeStyle: "short" })}: ${s.last_result}` : "";
   const p = s.pace, next = s.mode === "manual" ? "Kein Zeitplan." : s.mode === "night" ? `Täglich ${p.run_at} Uhr.` : !p.per_hour ? "Dauerbetrieb aus (0 Titel je Stunde)."
     : `${p.per_hour} Titel je Stunde, ` + (p.full ? "wartet auf freie Download-Plätze." : p.next_min ? `nächster Durchgang in etwa ${p.next_min} min.` : "nächster Durchgang gleich.");
   $("#runInfo").textContent = s.running ? s.step : !(s.configured.radarr || s.configured.sonarr)
-    ? "Zuerst unter Einstellungen Radarr oder Sonarr eintragen." : `${next} ${last}`;
+    ? "Zuerst unter Einstellungen Radarr oder Sonarr eintragen."
+    : `Sucht gerade nicht${c.geladen ? `, ${c.geladen} ${c.geladen === 1 ? "Download" : "Downloads"} unterwegs` : ""}. ${next} ${last}`;
   $("#ver").textContent = "Shrinkarr " + s.version;
   const n = { deutsch: s.foreign_titles, vorschlag: c.vorschlag, geladen: c.geladen, fertig: (c.importiert || 0) + (c.warnung || 0), kein_treffer: c.kein_treffer,
     fehler: c.fehler, ausgeschlossen: c.ausgeschlossen };
