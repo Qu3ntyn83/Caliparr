@@ -182,7 +182,8 @@ $("#modes").onclick = async e => {
 };
 const BIN_NAME = { radarr: "Filme (Radarr)", sonarr: "Serien (Sonarr)", extra: "Weiterer Ordner" };
 async function loadBins() {
-  const rows = await api("/bins"), box = $("#binList"); box.innerHTML = "";
+  const [rows, cfg] = await Promise.all([api("/bins"), api("/settings")]), box = $("#binList"); box.innerHTML = "";
+  $("#binDays").value = cfg.bin_keep_days ?? 0;
   if (!rows.length) { box.append(el("p", "sub", "Kein Papierkorb eingebunden. RADARR_BIN und SONARR_BIN in der .env setzen, dann docker compose up -d.")); return; }
   for (const b of rows) {
     const line = el("div", "actions"), btn = el("button", "", "Leeren");
@@ -203,6 +204,11 @@ async function loadBins() {
     box.append(line);
   }
 }
+
+$("#binDays").onchange = async e => {
+  try { await api("/settings", { method: "PUT", body: JSON.stringify({ bin_keep_days: Number(e.target.value) || 0 }) }); toast("Gespeichert"); }
+  catch (err) { toast(err.message); }
+};
 
 const RES = ["2160", "1080", "720", "480"], COD = ["h264", "h265", "av1"];
 async function loadSettings() {

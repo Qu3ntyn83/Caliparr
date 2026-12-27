@@ -16,6 +16,7 @@ DEFAULTS = {
     "auto_enabled": True,           # täglicher Lauf
     "run_at": "02:30",              # Startzeit des Nachtlaufs
     "schedule": "continuous",       # continuous = Dauerbetrieb, daily = einmal täglich zur Startzeit
+    "bin_keep_days": 0,             # Papierkorb leeren: Jüngeres als so viele Tage bleibt liegen
     "per_hour": 12,                 # Dauerbetrieb: so viele Titel je Stunde durchsuchen
     "scan_every_h": 6,              # Bibliothek so oft neu einlesen (Stunden)
     "max_searches": 20,             # Indexer-Suchen je Lauf

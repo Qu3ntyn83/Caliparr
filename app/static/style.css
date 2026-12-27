@@ -134,3 +134,5 @@ footer { padding: 0 clamp(14px, 4vw, 40px) 24px; color: var(--mute); font-size: 
 .modes button:is([data-mode=auto], [data-mode=night])[aria-checked=true] { background: var(--cut); border-color: var(--cut); color: #fff; }
 .run #modeInfo { margin: 0; }
 @media (max-width: 760px) { .run .modes, .run #modeInfo { grid-column: 1 / -1; } }
+#bins { max-width: 900px; }
+#bins label { max-width: 320px; }

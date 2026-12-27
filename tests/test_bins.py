@@ -168,3 +168,14 @@ def test_bins_api(root, monkeypatch):
         assert c.get("/api/bins").json()[0]["files"] == 1
         assert c.post("/api/bins/radarr/empty").status_code == 404
         assert c.post("/api/bins/sonarr/empty").json()["files"] == 1
+
+
+def test_bin_keep_days_is_saved():
+    from fastapi.testclient import TestClient
+    from app.main import app
+    db.conn().execute("DELETE FROM settings")
+    with TestClient(app) as c:
+        assert c.get("/api/settings").json()["bin_keep_days"] == 0
+        assert c.put("/api/settings", json={"bin_keep_days": 3}).status_code == 200
+        assert c.get("/api/settings").json()["bin_keep_days"] == 3
+        assert c.put("/api/settings", json={"bin_keep_days": 999}).status_code == 422

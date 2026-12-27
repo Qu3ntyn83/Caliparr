@@ -14,7 +14,7 @@ from fastapi.staticfiles import StaticFiles
 
 from . import arr, bins, db, engine
 
-VERSION = "0.9.1"
+VERSION = "0.9.2"
 STATIC = os.path.join(os.path.dirname(__file__), "static")
 WEB_USER, WEB_PASS = os.environ.get("WEB_USER", ""), os.environ.get("WEB_PASS", "")
 _stop = threading.Event()
@@ -262,7 +262,7 @@ def run(background: BackgroundTasks, scan_only: bool = False):
 
 
 # Einstellungen, die an der Auswahl eines Releases nichts ändern
-NEUTRAL = {"radarr_url", "radarr_api_key", "sonarr_url", "sonarr_api_key", "dry_run", "auto_enabled", "run_at", "per_hour", "scan_every_h", "schedule",
+NEUTRAL = {"radarr_url", "radarr_api_key", "sonarr_url", "sonarr_api_key", "dry_run", "auto_enabled", "run_at", "per_hour", "scan_every_h", "schedule", "bin_keep_days",
            "max_searches", "max_grabs", "max_active", "cooldown_days", "require_recycle_bin", "force_import",
            "import_wait_min", "give_up_hours", "exclude_tag", "german_ep_per_run"}
 
@@ -311,6 +311,8 @@ async def put_settings(request: Request):
         time.strptime(run_at, "%H:%M")
     except ValueError:
         raise HTTPException(422, "Uhrzeit bitte als HH:MM")
+    if "bin_keep_days" in body and not 0 <= float(body["bin_keep_days"]) <= 365:
+        raise HTTPException(422, "Papierkorb: 0 bis 365 Tage")
     if "per_hour" in body and not 0 <= int(body["per_hour"]) <= 240:
         raise HTTPException(422, "Titel je Stunde: 0 bis 240")
     if "scan_every_h" in body and not 1 <= float(body["scan_every_h"]) <= 168:
