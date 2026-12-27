@@ -39,13 +39,13 @@ async function loadStatus() {
   $("#fAct").textContent = c.geladen || 0;
   const mode = $("#mode");
   mode.textContent = MODES[s.mode][0];
-  mode.className = "tag" + (s.mode === "auto" ? " live" : "");
+  mode.className = "tag" + (s.mode === "auto" || s.mode === "night" ? " live" : "");
   for (const b of $("#modes").children) b.setAttribute("aria-checked", b.dataset.mode === s.mode);
   $("#modeInfo").textContent = MODES[s.mode][1];
   $("#btnRun").disabled = $("#btnScan").disabled = s.running;
   $("#btnRun").textContent = s.running ? "Läuft …" : "Lauf starten";
   const last = s.last_run ? `Letzter Lauf ${new Date(s.last_run * 1000).toLocaleString("de-DE", { dateStyle: "short", timeStyle: "short" })}: ${s.last_result}` : "";
-  const p = s.pace, next = s.mode === "manual" ? "Kein Zeitplan." : !p.per_hour ? "Dauerbetrieb aus (0 Titel je Stunde)."
+  const p = s.pace, next = s.mode === "manual" ? "Kein Zeitplan." : s.mode === "night" ? `Täglich ${p.run_at} Uhr.` : !p.per_hour ? "Dauerbetrieb aus (0 Titel je Stunde)."
     : `${p.per_hour} Titel je Stunde, ` + (p.full ? "wartet auf freie Download-Plätze." : p.next_min ? `nächster Durchgang in etwa ${p.next_min} min.` : "nächster Durchgang gleich.");
   $("#runInfo").textContent = s.running ? s.step : !(s.configured.radarr || s.configured.sonarr)
     ? "Zuerst unter Einstellungen Radarr oder Sonarr eintragen." : `${next} ${last}`;
@@ -169,13 +169,15 @@ async function loadLog() {
 
 const MODES = {
   auto: ["Automatik", "Sucht laufend und lädt Treffer sofort."],
+  night: ["Nachtlauf", "Sucht einmal täglich zur Startzeit und lädt Treffer."],
   test: ["Testlauf", "Sucht laufend, sammelt nur Vorschläge. Du gibst jeden einzeln frei."],
   manual: ["Manuell", "Sucht nur auf Knopfdruck und sammelt dann Vorschläge."],
 };
 $("#modes").onclick = async e => {
   const m = e.target.dataset.mode;
   if (!m || m === status.mode) return;
-  if (m === "auto" && !confirm("Automatik lädt Treffer ohne Rückfrage und ersetzt Dateien. Einschalten?")) return;
+  if ((m === "auto" || m === "night") && status.mode !== "auto" && status.mode !== "night"
+    && !confirm(MODES[m][0] + " lädt Treffer ohne Rückfrage und ersetzt Dateien. Einschalten?")) return;
   try { await api("/mode", { method: "POST", body: JSON.stringify({ mode: m }) }); await loadStatus(); await loadItems(); } catch (err) { toast(err.message); }
 };
 const BIN_NAME = { radarr: "Filme (Radarr)", sonarr: "Serien (Sonarr)", extra: "Weiterer Ordner" };

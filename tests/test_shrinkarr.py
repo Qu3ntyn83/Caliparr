@@ -682,3 +682,25 @@ def test_continuous_mode_and_mode_switch(fresh):
         assert engine.STATUS["last_run"] == before and c.get("/api/status").json()["pace"]["full"]   # alle Plätze belegt: kein Durchgang
         assert c.put("/api/settings", json={"per_hour": 999}).status_code == 422
     main.PACE.update(credit=0.0, next_scan=0.0)
+
+
+def test_night_mode_runs_once_a_day(fresh, monkeypatch):
+    from datetime import datetime as real
+    from fastapi.testclient import TestClient
+    from app import main
+    main.PACE.update(credit=0.0, next_scan=0.0)
+    db.save_settings({"quality_mode": "same_quality", "run_at": "02:30", "per_hour": 600})
+    clock = {"t": real(2026, 12, 27, 1, 0)}
+    monkeypatch.setattr(main, "datetime", type("D", (), {"now": staticmethod(lambda: clock["t"])}))
+    with TestClient(main.app) as c:
+        assert c.post("/api/mode", json={"mode": "night"}).json() == {"mode": "night"}
+        st = c.get("/api/status").json()
+        assert st["mode"] == "night" and st["pace"]["run_at"] == "02:30" and not db.settings()["dry_run"]
+    assert main._tick("") == "" and not db.items("state='geladen'")       # vor der Startzeit: nichts, auch kein Dauerbetrieb
+    clock["t"] = real(2026, 12, 27, 2, 31)
+    assert main._tick("") == "2026-12-27" and db.items("state='geladen'")  # zur Startzeit: voller Lauf, lädt
+    n, before = len(db.items("state='geladen'")), engine.STATUS["last_run"]
+    assert main._tick("2026-12-27") == "2026-12-27" and engine.STATUS["last_run"] == before   # am selben Tag kein zweiter Lauf
+    clock["t"] = real(2026, 12, 27, 4, 0)
+    assert main._tick("") == "" and len(db.items("state='geladen'")) == n  # außerhalb der Stunde nach der Startzeit: nichts
+    main.PACE.update(credit=0.0, next_scan=0.0)

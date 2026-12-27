@@ -50,7 +50,7 @@ Vorhandene AV1-Dateien werden gegen das **kleinste H.264- oder H.265-Release gle
 
 ## Sicherheitsnetze
 
-- **Betriebsart** auf der Startseite: **Automatik** sucht laufend und lädt Treffer sofort, **Testlauf** sucht laufend und sammelt nur Vorschläge, **Manuell** sucht nur auf Knopfdruck und sammelt Vorschläge. Beim ersten Start ist Testlauf aktiv.
+- **Betriebsart** auf der Startseite: **Automatik** sucht laufend und lädt Treffer sofort, **Nachtlauf** sucht einmal täglich zur eingestellten Startzeit und lädt Treffer, **Testlauf** sucht laufend und sammelt nur Vorschläge, **Manuell** sucht nur auf Knopfdruck und sammelt Vorschläge. Beim ersten Start ist Testlauf aktiv.
 - **Dauerbetrieb:** In Automatik und Testlauf sucht Shrinkarr in kleinen Durchgängen, so viele Titel je Stunde wie eingestellt (Standard 12). Ein Durchgang umfasst mindestens 10 Titel; bei 12 je Stunde läuft also etwa alle 50 Minuten einer. Sind alle Download-Plätze belegt, wartet es. Die Bibliothek wird alle 6 Stunden neu eingelesen.
 - **Papierkorb-Pflicht:** Ohne eingerichteten Papierkorb in Radarr/Sonarr (Einstellungen → Medienverwaltung) wird nichts geladen.
 - **Grenzen:** höchstens 3 offene Downloads gleichzeitig; ein von Hand gestarteter Lauf sucht höchstens 20 Titel und lädt höchstens 5.

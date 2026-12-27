@@ -36,6 +36,7 @@
   <div class="run">
     <div class="modes" id="modes" role="radiogroup" aria-label="Betriebsart">
       <button type="button" role="radio" data-mode="auto">Automatik</button>
+      <button type="button" role="radio" data-mode="night">Nachtlauf</button>
       <button type="button" role="radio" data-mode="test">Testlauf</button>
       <button type="button" role="radio" data-mode="manual">Manuell</button>
     </div>
@@ -92,13 +93,14 @@
       </fieldset>
       <fieldset>
         <legend>Betrieb</legend>
-        <p class="sub">Die Betriebsart (Automatik, Testlauf, Manuell) stellst du auf der Startseite um. In Automatik und Testlauf sucht Shrinkarr laufend in kleinen Durchgängen.</p>
+        <p class="sub">Die Betriebsart (Automatik, Nachtlauf, Testlauf, Manuell) stellst du auf der Startseite um. In Automatik und Testlauf sucht Shrinkarr laufend in kleinen Durchgängen, im Nachtlauf einmal täglich zur Startzeit.</p>
         <div class="grid">
+          <label>Startzeit des Nachtlaufs<input name="run_at" type="time"></label>
           <label>Titel je Stunde durchsuchen<input name="per_hour" type="number" min="0" max="240"></label>
           <label>Gleichzeitig offene Downloads<input name="max_active" type="number" min="1" max="50"></label>
           <label>Bibliothek neu einlesen alle (Stunden)<input name="scan_every_h" type="number" min="1" max="168"></label>
-          <label>Suchen je Lauf von Hand<input name="max_searches" type="number" min="1" max="200"></label>
-          <label>Downloads je Lauf von Hand<input name="max_grabs" type="number" min="1" max="50"></label>
+          <label>Suchen je Lauf (Nachtlauf, von Hand)<input name="max_searches" type="number" min="1" max="200"></label>
+          <label>Downloads je Lauf (Nachtlauf, von Hand)<input name="max_grabs" type="number" min="1" max="50"></label>
           <label>Erneut suchen nach (Tage)<input name="cooldown_days" type="number" min="1" max="365"></label>
         </div>
       </fieldset>

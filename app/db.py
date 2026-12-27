@@ -14,7 +14,8 @@ DEFAULTS = {
     "radarr_url": "", "radarr_api_key": "", "sonarr_url": "", "sonarr_api_key": "",
     "dry_run": True,                # Testlauf: nur Vorschläge, nichts laden
     "auto_enabled": True,           # täglicher Lauf
-    "run_at": "02:30",              # nicht mehr genutzt (bis 0.8 täglicher Lauf)
+    "run_at": "02:30",              # Startzeit des Nachtlaufs
+    "schedule": "continuous",       # continuous = Dauerbetrieb, daily = einmal täglich zur Startzeit
     "per_hour": 12,                 # Dauerbetrieb: so viele Titel je Stunde durchsuchen
     "scan_every_h": 6,              # Bibliothek so oft neu einlesen (Stunden)
     "max_searches": 20,             # Indexer-Suchen je Lauf

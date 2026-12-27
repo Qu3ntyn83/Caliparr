@@ -14,7 +14,7 @@ from fastapi.staticfiles import StaticFiles
 
 from . import arr, bins, db, engine
 
-VERSION = "0.9.0"
+VERSION = "0.9.1"
 STATIC = os.path.join(os.path.dirname(__file__), "static")
 WEB_USER, WEB_PASS = os.environ.get("WEB_USER", ""), os.environ.get("WEB_PASS", "")
 _stop = threading.Event()
@@ -24,7 +24,14 @@ PACE = {"credit": 0.0, "next_scan": 0.0}     # Dauerbetrieb: angespartes Suchkon
 
 
 def _mode(cfg):
-    return "manual" if not cfg["auto_enabled"] else "test" if cfg["dry_run"] else "auto"
+    if not cfg["auto_enabled"]:
+        return "manual"
+    return "test" if cfg["dry_run"] else "night" if cfg.get("schedule") == "daily" else "auto"
+
+
+def _plus_hour(hhmm):
+    h, m = (int(x) for x in hhmm.split(":"))
+    return "24:00" if h >= 23 else f"{h + 1:02d}:{m:02d}"
 
 
 def _tick(last_day=""):
@@ -38,7 +45,12 @@ def _tick(last_day=""):
     if engine.STATUS["running"]:
         return last_day
     rate = max(0, int(cfg.get("per_hour") or 0))
-    if cfg["auto_enabled"] and rate and any(arr.enabled(s) for s in ("radarr", "sonarr")):
+    if _mode(cfg) == "night":
+        now = datetime.now()                       # einmal täglich ein voller Lauf, innerhalb einer Stunde nach der Startzeit
+        if cfg["run_at"] <= now.strftime("%H:%M") < _plus_hour(cfg["run_at"]) and last_day != now.strftime("%F"):
+            engine.run()
+            return now.strftime("%F")
+    elif cfg["auto_enabled"] and rate and any(arr.enabled(s) for s in ("radarr", "sonarr")):
         full = not cfg["dry_run"] and len(db.items("state='geladen'")) >= cfg["max_active"]
         PACE["credit"] = min(PACE["credit"] + rate / 60, max(rate, engine.PASS_MIN))
         if PACE["credit"] >= engine.PASS_MIN and not full:
@@ -57,6 +69,8 @@ def _tick(last_day=""):
 def _pace(cfg):
     """Für die Anzeige: Takt des Dauerbetriebs und Minuten bis zum nächsten Durchgang."""
     rate = max(0, int(cfg.get("per_hour") or 0))
+    if _mode(cfg) == "night":
+        return {"per_hour": 0, "next_min": None, "full": False, "run_at": cfg["run_at"]}
     if not cfg["auto_enabled"] or not rate:
         return {"per_hour": rate, "next_min": None, "full": False}
     full = not cfg["dry_run"] and len(db.items("state='geladen'")) >= cfg["max_active"]
@@ -248,19 +262,21 @@ def run(background: BackgroundTasks, scan_only: bool = False):
 
 
 # Einstellungen, die an der Auswahl eines Releases nichts ändern
-NEUTRAL = {"radarr_url", "radarr_api_key", "sonarr_url", "sonarr_api_key", "dry_run", "auto_enabled", "run_at", "per_hour", "scan_every_h",
+NEUTRAL = {"radarr_url", "radarr_api_key", "sonarr_url", "sonarr_api_key", "dry_run", "auto_enabled", "run_at", "per_hour", "scan_every_h", "schedule",
            "max_searches", "max_grabs", "max_active", "cooldown_days", "require_recycle_bin", "force_import",
            "import_wait_min", "give_up_hours", "exclude_tag", "german_ep_per_run"}
 
 
 @app.post("/api/mode")
 async def set_mode(request: Request):
-    """Betriebsart: auto (dauernd suchen und laden), test (dauernd suchen, nur Vorschläge), manual (nur auf Knopfdruck, nur Vorschläge)."""
+    """Betriebsart: auto (dauernd suchen und laden), night (einmal täglich zur Startzeit suchen und laden),
+    test (dauernd suchen, nur Vorschläge), manual (nur auf Knopfdruck, nur Vorschläge)."""
     mode = str((await request.json()).get("mode", ""))
-    if mode not in ("auto", "test", "manual"):
-        raise HTTPException(422, "Betriebsart: auto, test oder manual")
-    db.save_settings({"dry_run": mode != "auto", "auto_enabled": mode != "manual"})
-    db.log("info", "", "", "Betriebsart: " + {"auto": "Automatik", "test": "Testlauf", "manual": "Manuell"}[mode])
+    if mode not in ("auto", "night", "test", "manual"):
+        raise HTTPException(422, "Betriebsart: auto, night, test oder manual")
+    db.save_settings({"dry_run": mode in ("test", "manual"), "auto_enabled": mode != "manual",
+                      "schedule": "daily" if mode == "night" else "continuous"})
+    db.log("info", "", "", "Betriebsart: " + {"auto": "Automatik", "night": "Nachtlauf", "test": "Testlauf", "manual": "Manuell"}[mode])
     return {"mode": mode}
 
 
