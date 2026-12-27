@@ -591,7 +591,10 @@ def candidates(cfg, limit):
     return out
 
 
-def run(scan_only=False):
+PASS_MIN = 10        # ein Durchgang im Dauerbetrieb sucht mindestens so viele Titel, sonst reißt die Folgensuche ab
+
+
+def run(scan_only=False, budget=None, rescan=True, quiet=False):
     if not LOCK.acquire(blocking=False):
         return "läuft bereits"
     STATUS.update(running=True, step="Bibliothek einlesen")
@@ -601,22 +604,26 @@ def run(scan_only=False):
         systems = [s for s in ("radarr", "sonarr") if arr.enabled(s)]
         if not systems:
             raise arr.ArrError("Weder Radarr noch Sonarr eingerichtet")
-        for s in systems:
-            n = scan(s, cfg)
-            db.log("info", s, "", f"{n} {'Filme' if s == 'radarr' else 'Staffeln'} eingelesen")
+        if rescan:
+            for s in systems:
+                n = scan(s, cfg)
+                db.log("info", s, "", f"{n} {'Filme' if s == 'radarr' else 'Staffeln'} eingelesen")
+            STATUS["last_scan"] = time.time()
         track_all(cfg)
         if not scan_only:
+            limit = int(budget) if budget else cfg["max_searches"]
+            max_grabs = limit if budget else cfg["max_grabs"]      # im Dauerbetrieb begrenzt nur "gleichzeitig offen"
             active = len(db.items("state='geladen'"))
             blocked, special = set(), 0
-            for it in candidates(cfg, cfg["max_searches"]):
-                if searched >= cfg["max_searches"]:
+            for it in candidates(cfg, limit):
+                if searched >= limit:
                     break
-                room = cfg["max_searches"] - searched
+                room = limit - searched
                 if it["kind"] != "shrink":                # Sonderarten zusammen höchstens die Hälfte der Suchen
-                    room = min(room, cfg["max_searches"] // 2 - special)
+                    room = min(room, limit // 2 - special)
                     if room <= 0:
                         continue
-                if not cfg["dry_run"] and (grabbed >= cfg["max_grabs"] or active + grabbed >= cfg["max_active"]):
+                if not cfg["dry_run"] and (grabbed >= max_grabs or active + grabbed >= cfg["max_active"]):
                     break
                 if it["system"] in blocked:
                     continue
@@ -645,8 +652,9 @@ def run(scan_only=False):
         result = f"Fehler: {type(e).__name__}: {e}"
         db.log("warn", "", "", result)
     finally:
-        STATUS.update(running=False, step="", last_run=time.time())
+        STATUS.update(running=False, step="", last_run=time.time(), last_searched=searched)
         LOCK.release()
     STATUS["last_result"] = result
-    db.log("info", "", "", f"Lauf beendet: {result}")
+    if not quiet or grabbed or proposed or not result[0].isdigit():      # Durchgänge ohne Ergebnis füllen das Protokoll nicht
+        db.log("info", "", "", f"{'Durchgang' if quiet else 'Lauf'} beendet: {result}")
     return result

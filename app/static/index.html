@@ -34,6 +34,12 @@
     <div><dt>Unterwegs</dt><dd id="fAct">–</dd></div>
   </dl>
   <div class="run">
+    <div class="modes" id="modes" role="radiogroup" aria-label="Betriebsart">
+      <button type="button" role="radio" data-mode="auto">Automatik</button>
+      <button type="button" role="radio" data-mode="test">Testlauf</button>
+      <button type="button" role="radio" data-mode="manual">Manuell</button>
+    </div>
+    <p id="modeInfo" class="sub"></p>
     <button id="btnRun" class="primary">Lauf starten</button>
     <button id="btnScan">Nur einlesen</button>
     <p id="runInfo" class="sub"></p>
@@ -86,13 +92,13 @@
       </fieldset>
       <fieldset>
         <legend>Betrieb</legend>
-        <label class="check"><input type="checkbox" name="dry_run"> Testlauf: nur Vorschläge sammeln, nichts laden</label>
-        <label class="check"><input type="checkbox" name="auto_enabled"> Täglich automatisch laufen</label>
+        <p class="sub">Die Betriebsart (Automatik, Testlauf, Manuell) stellst du auf der Startseite um. In Automatik und Testlauf sucht Shrinkarr laufend in kleinen Durchgängen.</p>
         <div class="grid">
-          <label>Startzeit<input name="run_at" type="time"></label>
-          <label>Suchen je Lauf<input name="max_searches" type="number" min="1" max="200"></label>
-          <label>Downloads je Lauf<input name="max_grabs" type="number" min="1" max="50"></label>
-          <label>Gleichzeitig offen<input name="max_active" type="number" min="1" max="50"></label>
+          <label>Titel je Stunde durchsuchen<input name="per_hour" type="number" min="0" max="240"></label>
+          <label>Gleichzeitig offene Downloads<input name="max_active" type="number" min="1" max="50"></label>
+          <label>Bibliothek neu einlesen alle (Stunden)<input name="scan_every_h" type="number" min="1" max="168"></label>
+          <label>Suchen je Lauf von Hand<input name="max_searches" type="number" min="1" max="200"></label>
+          <label>Downloads je Lauf von Hand<input name="max_grabs" type="number" min="1" max="50"></label>
           <label>Erneut suchen nach (Tage)<input name="cooldown_days" type="number" min="1" max="365"></label>
         </div>
       </fieldset>

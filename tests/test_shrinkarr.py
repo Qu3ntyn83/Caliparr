@@ -649,3 +649,36 @@ def test_vanished_download_becomes_error_after_an_hour(fresh):
     other = next(i for i in db.items("state='geladen'"))
     with TestClient(app) as c:
         assert c.post(f"/api/items/{other['id']}/reset").json()["state"] == "neu"   # Verwerfen aus Unterwegs
+
+
+def test_continuous_mode_and_mode_switch(fresh):
+    """Dauerbetrieb: der Takt spart Kontingent an und sucht in Durchgängen; die Betriebsart schaltet Laden und Zeitplan."""
+    from fastapi.testclient import TestClient
+    from app import main
+    main.PACE.update(credit=0.0, next_scan=0.0)
+    with TestClient(main.app) as c:
+        assert c.post("/api/mode", json={"mode": "quatsch"}).status_code == 422
+        assert c.post("/api/mode", json={"mode": "manual"}).json() == {"mode": "manual"}
+        cfg = db.settings()
+        assert cfg["dry_run"] and not cfg["auto_enabled"] and c.get("/api/status").json()["mode"] == "manual"
+        db.save_settings({"per_hour": 600, "quality_mode": "same_quality"})
+        main._tick()
+        assert main.PACE["credit"] == 0 and not db.items("state='vorschlag'")          # Manuell: kein Zeitplan
+        assert c.post("/api/mode", json={"mode": "test"}).json() == {"mode": "test"}
+        st = c.get("/api/status").json()
+        assert st["mode"] == "test" and st["pace"]["per_hour"] == 600 and st["pace"]["next_min"] == 1
+        main._tick()                                                                   # 600/h = 10 je Minute: reicht für einen Durchgang
+        assert db.items("state='vorschlag'") and not db.items("state='geladen'")       # Testlauf: nur Vorschläge
+        assert engine.STATUS["last_searched"] > 0 and main.PACE["next_scan"] > time.time()
+        assert c.post("/api/mode", json={"mode": "auto"}).json() == {"mode": "auto"}
+        assert not db.settings()["dry_run"] and c.get("/api/status").json()["mode"] == "auto"
+        db.save_settings({"max_active": 1})
+        main.PACE["credit"] = 30
+        main._tick()
+        assert len(db.items("state='geladen'")) == 1                                   # Automatik lädt, aber nie mehr als gleichzeitig erlaubt
+        main.PACE["credit"] = 30
+        before = engine.STATUS["last_run"]
+        main._tick()
+        assert engine.STATUS["last_run"] == before and c.get("/api/status").json()["pace"]["full"]   # alle Plätze belegt: kein Durchgang
+        assert c.put("/api/settings", json={"per_hour": 999}).status_code == 422
+    main.PACE.update(credit=0.0, next_scan=0.0)

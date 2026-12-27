@@ -14,42 +14,64 @@ from fastapi.staticfiles import StaticFiles
 
 from . import arr, bins, db, engine
 
-VERSION = "0.8.4"
+VERSION = "0.9.0"
 STATIC = os.path.join(os.path.dirname(__file__), "static")
 WEB_USER, WEB_PASS = os.environ.get("WEB_USER", ""), os.environ.get("WEB_PASS", "")
 _stop = threading.Event()
 
 
-def _tick(last_day):
-    """Ein Durchgang des Zeitplans. Liefert den Tag des letzten vollen Laufs zurück."""
+PACE = {"credit": 0.0, "next_scan": 0.0}     # Dauerbetrieb: angespartes Suchkontingent, nächstes Einlesen
+
+
+def _mode(cfg):
+    return "manual" if not cfg["auto_enabled"] else "test" if cfg["dry_run"] else "auto"
+
+
+def _tick(last_day=""):
+    """Ein Takt des Zeitplans (jede Minute): Papierkorb verstecken, Downloads nachverfolgen und im Dauerbetrieb
+    das Suchkontingent ansparen. Ist genug für einen Durchgang beisammen, wird gesucht."""
     try:
         bins.protect()
     except Exception as e:  # darf den Zeitplan nicht aufhalten
         db.log("warn", "", "", f"Papierkorb verstecken: {type(e).__name__}: {e}")
     cfg = db.settings()
-    now = datetime.now()
-    if cfg["auto_enabled"] and now.strftime("%H:%M") >= cfg["run_at"] and last_day != now.strftime("%F") \
-            and now.strftime("%H:%M") < _plus_hour(cfg["run_at"]):
-        last_day = now.strftime("%F")
-        engine.run()
-    elif not engine.STATUS["running"] and db.items("state='geladen'"):
+    if engine.STATUS["running"]:
+        return last_day
+    rate = max(0, int(cfg.get("per_hour") or 0))
+    if cfg["auto_enabled"] and rate and any(arr.enabled(s) for s in ("radarr", "sonarr")):
+        full = not cfg["dry_run"] and len(db.items("state='geladen'")) >= cfg["max_active"]
+        PACE["credit"] = min(PACE["credit"] + rate / 60, max(rate, engine.PASS_MIN))
+        if PACE["credit"] >= engine.PASS_MIN and not full:
+            rescan = time.time() >= PACE["next_scan"]
+            engine.run(budget=int(PACE["credit"]), rescan=rescan, quiet=True)
+            if rescan:
+                PACE["next_scan"] = time.time() + max(1, float(cfg.get("scan_every_h") or 6)) * 3600
+            done = engine.STATUS.get("last_searched", 0)
+            PACE["credit"] = PACE["credit"] - done if done else 0.0       # nichts zu suchen: neu ansparen statt jede Minute laufen
+            return last_day
+    if db.items("state='geladen'"):
         engine.track_all(cfg)
     return last_day
 
 
+def _pace(cfg):
+    """Für die Anzeige: Takt des Dauerbetriebs und Minuten bis zum nächsten Durchgang."""
+    rate = max(0, int(cfg.get("per_hour") or 0))
+    if not cfg["auto_enabled"] or not rate:
+        return {"per_hour": rate, "next_min": None, "full": False}
+    full = not cfg["dry_run"] and len(db.items("state='geladen'")) >= cfg["max_active"]
+    return {"per_hour": rate, "full": full,
+            "next_min": max(0, round((engine.PASS_MIN - PACE["credit"]) / (rate / 60)))}
+
+
 def _scheduler():
-    """Jede Minute: Papierkorb vor Emby verstecken, offene Downloads nachverfolgen; einmal täglich ein voller Lauf."""
+    """Jede Minute ein Takt, siehe _tick."""
     last_day = ""
     while not _stop.wait(60):
         try:
             last_day = _tick(last_day)
         except Exception as e:  # Zeitplan am Leben halten
             db.log("warn", "", "", f"Zeitplan: {type(e).__name__}: {e}")
-
-
-def _plus_hour(hhmm):
-    h, m = (int(x) for x in hhmm.split(":"))
-    return "24:00" if h >= 23 else f"{h + 1:02d}:{m:02d}"
 
 
 @asynccontextmanager
@@ -118,7 +140,7 @@ def status():
             "eligible": lib["el"], "upgraded": up["n"], "grown": up["grown"],
             "recoded": rc["n"], "recode_grown": rc["grown"], "german_fixed": ge["n"],
             "foreign_titles": fo["n"], "foreign_files": fo["files"], "dry_run": cfg["dry_run"], "auto_enabled": cfg["auto_enabled"],
-            "run_at": cfg["run_at"],
+            "mode": _mode(cfg), "pace": _pace(cfg),
             "configured": {s: arr.enabled(s) for s in ("radarr", "sonarr")}}
 
 
@@ -226,9 +248,20 @@ def run(background: BackgroundTasks, scan_only: bool = False):
 
 
 # Einstellungen, die an der Auswahl eines Releases nichts ändern
-NEUTRAL = {"radarr_url", "radarr_api_key", "sonarr_url", "sonarr_api_key", "dry_run", "auto_enabled", "run_at",
+NEUTRAL = {"radarr_url", "radarr_api_key", "sonarr_url", "sonarr_api_key", "dry_run", "auto_enabled", "run_at", "per_hour", "scan_every_h",
            "max_searches", "max_grabs", "max_active", "cooldown_days", "require_recycle_bin", "force_import",
            "import_wait_min", "give_up_hours", "exclude_tag", "german_ep_per_run"}
+
+
+@app.post("/api/mode")
+async def set_mode(request: Request):
+    """Betriebsart: auto (dauernd suchen und laden), test (dauernd suchen, nur Vorschläge), manual (nur auf Knopfdruck, nur Vorschläge)."""
+    mode = str((await request.json()).get("mode", ""))
+    if mode not in ("auto", "test", "manual"):
+        raise HTTPException(422, "Betriebsart: auto, test oder manual")
+    db.save_settings({"dry_run": mode != "auto", "auto_enabled": mode != "manual"})
+    db.log("info", "", "", "Betriebsart: " + {"auto": "Automatik", "test": "Testlauf", "manual": "Manuell"}[mode])
+    return {"mode": mode}
 
 
 @app.get("/api/bins")
@@ -262,6 +295,10 @@ async def put_settings(request: Request):
         time.strptime(run_at, "%H:%M")
     except ValueError:
         raise HTTPException(422, "Uhrzeit bitte als HH:MM")
+    if "per_hour" in body and not 0 <= int(body["per_hour"]) <= 240:
+        raise HTTPException(422, "Titel je Stunde: 0 bis 240")
+    if "scan_every_h" in body and not 1 <= float(body["scan_every_h"]) <= 168:
+        raise HTTPException(422, "Bibliothek einlesen: alle 1 bis 168 Stunden")
     if str(body.get("upgrade_target", "1080")) not in ("720", "1080", "2160"):
         raise HTTPException(422, "Zielauflösung: 720, 1080 oder 2160")
     for k in ("recode_max_gb", "recode_ep_max_gb", "german_max_gb", "german_ep_max_gb"):
