@@ -724,3 +724,44 @@ def test_stop_running_pass(fresh, monkeypatch):
     assert len(calls) == 1 and result.startswith("gestoppt") and not engine.STATUS["running"] and not engine.STATUS["stopping"]
     monkeypatch.setattr(engine, "search", real)
     assert not engine.run().startswith("gestoppt")                         # der nächste Lauf ist nicht mehr gestoppt
+
+
+def test_paused_download_is_removed_and_blocklisted(fresh):
+    """Steht ein Download dauerhaft angehalten (z. B. verschlüsseltes Archiv), wird er entfernt, gesperrt und als Fehler gemeldet.
+    Ist dagegen die ganze Warteschlange angehalten, hat jemand den Client pausiert: dann bleibt alles stehen."""
+    db.save_settings({"dry_run": False, "quality_mode": "same_quality", "paused_give_up_min": 180})
+    engine.run()
+    q = mock_arr.S["queue"]["radarr"]
+    dune = by_title()["Dune (2021)"]
+    rec = next(r for r in q if str(r["movieId"]) == dune["ref"])
+    assert len(q) >= 2
+    for r in q:
+        r["status"] = "paused"                                  # alles angehalten: Client pausiert
+    for it in db.items("state='geladen'"):
+        db.update_item(it["id"], paused_ts=time.time() - 4 * 3600)
+    engine.track_all(db.settings())
+    assert by_title()["Dune (2021)"]["state"] == "geladen" and rec in q
+    for r in q:
+        r["status"] = "downloading"
+    engine.track_all(db.settings())
+    assert db.item(dune["id"])["paused_ts"] == 0                # läuft wieder: Uhr zurück
+    rec.update(status="paused", statusMessages=[{"title": "x", "messages": ["Encrypted RAR"]}])
+    engine.track_all(db.settings())
+    it = db.item(dune["id"])
+    assert it["state"] == "geladen" and it["paused_ts"] > 0 and "Encrypted RAR" in it["note"]   # erst merken, noch nichts tun
+    db.update_item(dune["id"], paused_ts=time.time() - 181 * 60)
+    engine.track_all(db.settings())
+    it = db.item(dune["id"])
+    assert it["state"] == "fehler" and "angehalten" in it["note"] and "Encrypted RAR" in it["note"]
+    q = mock_arr.S["queue"]["radarr"]
+    assert rec not in q
+    last = httpx.get(MOCK + "/_state").json()["commands"][-1]
+    assert last["name"] == "QueueDelete" and last["removeFromClient"] == "true" and last.get("blocklist") == "true"
+    # abgeschaltet: nie entfernen
+    db.save_settings({"paused_give_up_min": 0})
+    other = next(i for i in db.items("state='geladen'"))
+    rec2 = next(r for r in q if str(r["movieId"]) == other["ref"])
+    rec2["status"] = "paused"
+    db.update_item(other["id"], paused_ts=time.time() - 9 * 3600)
+    engine.track_all(db.settings())
+    assert db.item(other["id"])["state"] == "geladen" and rec2 in q

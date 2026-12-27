@@ -14,7 +14,7 @@ from fastapi.staticfiles import StaticFiles
 
 from . import arr, bins, db, engine
 
-VERSION = "0.9.5"
+VERSION = "0.9.6"
 STATIC = os.path.join(os.path.dirname(__file__), "static")
 WEB_USER, WEB_PASS = os.environ.get("WEB_USER", ""), os.environ.get("WEB_PASS", "")
 _stop = threading.Event()
@@ -262,7 +262,7 @@ def run(background: BackgroundTasks, scan_only: bool = False):
 
 
 # Einstellungen, die an der Auswahl eines Releases nichts ändern
-NEUTRAL = {"radarr_url", "radarr_api_key", "sonarr_url", "sonarr_api_key", "dry_run", "auto_enabled", "run_at", "per_hour", "scan_every_h", "schedule", "bin_keep_days",
+NEUTRAL = {"radarr_url", "radarr_api_key", "sonarr_url", "sonarr_api_key", "dry_run", "auto_enabled", "run_at", "per_hour", "scan_every_h", "schedule", "bin_keep_days", "paused_give_up_min",
            "max_searches", "max_grabs", "max_active", "cooldown_days", "require_recycle_bin", "force_import",
            "import_wait_min", "give_up_hours", "exclude_tag", "german_ep_per_run"}
 

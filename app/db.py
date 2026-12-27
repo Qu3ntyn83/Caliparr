@@ -40,6 +40,7 @@ DEFAULTS = {
     "force_import": True,           # blockierten Import per manuellem Import durchsetzen
     "import_wait_min": 15,
     "give_up_hours": 72,
+    "paused_give_up_min": 180,      # so lange im Download-Client angehalten: entfernen und sperren (0 = nie)
     "floors": DEFAULT_FLOORS,
     # Aufwerten: Titel unter der Zielauflösung durch das kleinste Release in Zielauflösung ersetzen
     "upgrade_enabled": False,
@@ -98,6 +99,8 @@ def init():
     if "langs" not in cols:             # ab 0.6.0; NULL = noch nicht aus den Tonspuren ermittelt
         c.execute("ALTER TABLE items ADD COLUMN langs TEXT")
         c.execute("ALTER TABLE items ADD COLUMN foreign_n INTEGER DEFAULT 0")
+    if "paused_ts" not in cols:
+        c.execute("ALTER TABLE items ADD COLUMN paused_ts REAL DEFAULT 0")
 
 
 def get(key):

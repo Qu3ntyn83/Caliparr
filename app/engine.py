@@ -304,7 +304,7 @@ def grab(item, cfg, ctx=None, release=None):
     for rel in releases:
         arr.grab(system, rel)
     new = json.loads(db.item(item["id"])["cand"])["size"]
-    db.update_item(item["id"], state="geladen", grab_ts=time.time(), blocked_ts=0, forced=0,
+    db.update_item(item["id"], state="geladen", grab_ts=time.time(), blocked_ts=0, forced=0, paused_ts=0,
                    old_size=ctx["cur_size"], old_files=json.dumps(ctx["files"]), new_size=0, saved=0,
                    note="an den Download-Client übergeben")
     db.log("info", system, item["title"],
@@ -528,7 +528,31 @@ def track(item, cfg, queue):
                 db.log("warn", system, item["title"], str(e))
         return None
     if mine:
+        paused = [q for q in mine if str(q.get("status", "")).lower() == "paused"]
+        # Angehalten heißt bei SABnzbd meist: verschlüsseltes Archiv oder fehlende Teile. Das löst sich nicht von selbst.
+        # Steht aber die ganze Warteschlange (mehrere Einträge, alle angehalten), hat jemand den Client pausiert: abwarten.
+        whole_queue = len(queue) > len(mine) and all(str(q.get("status", "")).lower() == "paused" for q in queue)
+        if paused and len(paused) == len(mine) and not whole_queue:
+            since = item["paused_ts"] or now
+            limit = float(cfg.get("paused_give_up_min") or 0) * 60
+            if not item["paused_ts"]:
+                db.update_item(item["id"], paused_ts=now)
+            elif limit and now - since >= limit:
+                why = _queue_msg(mine[0])
+                for q in {q.get("downloadId") or q["id"]: q for q in mine}.values():
+                    try:
+                        arr.call(system, "DELETE", f"/queue/{q['id']}", removeFromClient="true", blocklist="true")
+                    except arr.ArrError as e:
+                        db.log("warn", system, item["title"], f"Angehaltenen Download nicht entfernt: {e}")
+                msg = (f"Download stand {round((now - since) / 60)} min angehalten im Download-Client"
+                       + (f" ({why})" if why else "") + ", entfernt und gesperrt")
+                db.update_item(item["id"], state="fehler", note=msg[:300], last_search=now, paused_ts=0)
+                return db.log("warn", system, item["title"], msg)
+        elif item["paused_ts"]:
+            db.update_item(item["id"], paused_ts=0)                 # läuft wieder: Uhr zurückstellen
         note = " · ".join(x for x in (_channel(mine[0]), _progress(mine)) if x)
+        if paused and (why := _queue_msg(mine[0])):
+            note += f" · {why}"
         if note and note != item["note"]:
             db.update_item(item["id"], note=note)
         return None

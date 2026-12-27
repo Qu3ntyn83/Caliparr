@@ -236,9 +236,9 @@ def history(system: str, kind: str):
 
 
 @app.delete("/{system}/api/v3/queue/{qid}")
-def queue_delete(system: str, qid: int, removeFromClient: str = "false"):
+def queue_delete(system: str, qid: int, removeFromClient: str = "false", blocklist: str = "false"):
     S["queue"][system] = [r for r in S["queue"][system] if r["id"] != qid]
-    S["commands"].append({"name": "QueueDelete", "id": qid, "removeFromClient": removeFromClient})
+    S["commands"].append({"name": "QueueDelete", "id": qid, "removeFromClient": removeFromClient, "blocklist": blocklist})
     return {}
 
 
