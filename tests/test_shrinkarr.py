@@ -704,3 +704,23 @@ def test_night_mode_runs_once_a_day(fresh, monkeypatch):
     clock["t"] = real(2026, 12, 27, 4, 0)
     assert main._tick("") == "" and len(db.items("state='geladen'")) == n  # außerhalb der Stunde nach der Startzeit: nichts
     main.PACE.update(credit=0.0, next_scan=0.0)
+
+
+def test_stop_running_pass(fresh, monkeypatch):
+    """Stoppen bricht nach dem aktuellen Titel ab; ohne laufenden Lauf gibt es nichts zu stoppen."""
+    from fastapi.testclient import TestClient
+    from app.main import app
+    db.save_settings({"dry_run": True, "quality_mode": "same_quality"})
+    with TestClient(app) as c:
+        assert c.post("/api/stop").status_code == 409
+        real, calls = engine.search, []
+
+        def search_then_stop(item, cfg, budget):
+            calls.append(item["title"])
+            assert c.post("/api/stop").json() == {"stopping": True}        # während des ersten Titels gedrückt
+            return real(item, cfg, budget)
+        monkeypatch.setattr(engine, "search", search_then_stop)
+        result = engine.run()
+    assert len(calls) == 1 and result.startswith("gestoppt") and not engine.STATUS["running"] and not engine.STATUS["stopping"]
+    monkeypatch.setattr(engine, "search", real)
+    assert not engine.run().startswith("gestoppt")                         # der nächste Lauf ist nicht mehr gestoppt

@@ -14,7 +14,7 @@ from fastapi.staticfiles import StaticFiles
 
 from . import arr, bins, db, engine
 
-VERSION = "0.9.3"
+VERSION = "0.9.4"
 STATIC = os.path.join(os.path.dirname(__file__), "static")
 WEB_USER, WEB_PASS = os.environ.get("WEB_USER", ""), os.environ.get("WEB_PASS", "")
 _stop = threading.Event()
@@ -265,6 +265,16 @@ def run(background: BackgroundTasks, scan_only: bool = False):
 NEUTRAL = {"radarr_url", "radarr_api_key", "sonarr_url", "sonarr_api_key", "dry_run", "auto_enabled", "run_at", "per_hour", "scan_every_h", "schedule", "bin_keep_days",
            "max_searches", "max_grabs", "max_active", "cooldown_days", "require_recycle_bin", "force_import",
            "import_wait_min", "give_up_hours", "exclude_tag", "german_ep_per_run"}
+
+
+@app.post("/api/stop")
+def stop_run():
+    """Bricht den laufenden Lauf nach dem aktuellen Titel ab. Schon übergebene Downloads laufen weiter."""
+    if not engine.STATUS["running"]:
+        raise HTTPException(409, "Es läuft gerade nichts")
+    engine.STOP.set()
+    engine.STATUS["stopping"] = True
+    return {"stopping": True}
 
 
 @app.post("/api/mode")

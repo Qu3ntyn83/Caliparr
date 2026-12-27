@@ -42,8 +42,10 @@ async function loadStatus() {
   mode.className = "tag" + (s.mode === "auto" || s.mode === "night" ? " live" : "");
   for (const b of $("#modes").children) b.setAttribute("aria-checked", b.dataset.mode === s.mode);
   $("#modeInfo").textContent = MODES[s.mode][1];
-  $("#btnRun").disabled = $("#btnScan").disabled = s.running;
-  $("#btnRun").textContent = s.running ? "Läuft …" : "Lauf starten";
+  $("#btnScan").disabled = s.running;
+  $("#btnRun").disabled = !!s.stopping;
+  $("#btnRun").textContent = s.stopping ? "Stoppt …" : s.running ? "Stoppen" : "Lauf starten";
+  $("#btnRun").classList.toggle("stop", !!s.running);
   const last = s.last_run ? `Letzter Lauf ${new Date(s.last_run * 1000).toLocaleString("de-DE", { dateStyle: "short", timeStyle: "short" })}: ${s.last_result}` : "";
   const p = s.pace, next = s.mode === "manual" ? "Kein Zeitplan." : s.mode === "night" ? `Täglich ${p.run_at} Uhr.` : !p.per_hour ? "Dauerbetrieb aus (0 Titel je Stunde)."
     : `${p.per_hour} Titel je Stunde, ` + (p.full ? "wartet auf freie Download-Plätze." : p.next_min ? `nächster Durchgang in etwa ${p.next_min} min.` : "nächster Durchgang gleich.");
@@ -242,7 +244,7 @@ document.querySelectorAll(".tabs button").forEach(b => b.onclick = () => {
   if (b.dataset.view === "einstellungen") { loadSettings().catch(e => toast(e.message)); loadBins().catch(e => toast(e.message)); }
   if (b.dataset.view === "titel") loadItems().catch(e => toast(e.message));
 });
-$("#btnRun").onclick = () => api("/run", { method: "POST" }).then(loadStatus).catch(e => toast(e.message));
+$("#btnRun").onclick = () => api(status.running ? "/stop" : "/run", { method: "POST" }).then(loadStatus).catch(e => toast(e.message));
 $("#btnScan").onclick = () => api("/run?scan_only=true", { method: "POST" }).then(() => { filter = "offen"; return loadStatus(); }).catch(e => toast(e.message));
 $("#fSystem").onchange = $("#fSort").onchange = () => loadItems();
 $("#fQ").oninput = () => { clearTimeout(loadItems.t); loadItems.t = setTimeout(loadItems, 250); };

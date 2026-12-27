@@ -10,6 +10,7 @@ from . import arr, db, rules
 
 LOCK = threading.Lock()
 STATUS = {"running": False, "step": "", "last_run": 0, "last_result": ""}
+STOP = threading.Event()        # Abbruchwunsch für den laufenden Lauf
 OPEN = ("neu", "kein_treffer", "vorschlag")
 _GER_AUDIO = re.compile(r"(?<![a-z])(ger|deu|de|german|deutsch)(?![a-z])", re.I)
 GB = 1024 ** 3
@@ -597,7 +598,8 @@ PASS_MIN = 10        # ein Durchgang im Dauerbetrieb sucht mindestens so viele T
 def run(scan_only=False, budget=None, rescan=True, quiet=False):
     if not LOCK.acquire(blocking=False):
         return "läuft bereits"
-    STATUS.update(running=True, step="Bibliothek einlesen")
+    STOP.clear()
+    STATUS.update(running=True, step="Bibliothek einlesen", stopping=False)
     searched = grabbed = proposed = 0
     try:
         cfg = db.settings()
@@ -606,6 +608,8 @@ def run(scan_only=False, budget=None, rescan=True, quiet=False):
             raise arr.ArrError("Weder Radarr noch Sonarr eingerichtet")
         if rescan:
             for s in systems:
+                if STOP.is_set():
+                    break
                 n = scan(s, cfg)
                 db.log("info", s, "", f"{n} {'Filme' if s == 'radarr' else 'Staffeln'} eingelesen")
             STATUS["last_scan"] = time.time()
@@ -616,7 +620,7 @@ def run(scan_only=False, budget=None, rescan=True, quiet=False):
             active = len(db.items("state='geladen'"))
             blocked, special = set(), 0
             for it in candidates(cfg, limit):
-                if searched >= limit:
+                if searched >= limit or STOP.is_set():
                     break
                 room = limit - searched
                 if it["kind"] != "shrink":                # Sonderarten zusammen höchstens die Hälfte der Suchen
@@ -642,7 +646,7 @@ def run(scan_only=False, budget=None, rescan=True, quiet=False):
                     db.log("warn", it["system"], it["title"], str(e))
                     if "Papierkorb" in str(e) or "nicht erreichbar" in str(e):
                         blocked.add(it["system"])      # dieses System für den Rest des Laufs auslassen
-        result = ("eingelesen" if scan_only else
+        result = ("gestoppt, " if STOP.is_set() else "") + ("eingelesen" if scan_only else
                   f"{searched} gesucht, " + (f"{proposed} Vorschläge (Testlauf)" if cfg["dry_run"]
                                               else f"{grabbed} geladen"))
     except arr.ArrError as e:
@@ -652,7 +656,7 @@ def run(scan_only=False, budget=None, rescan=True, quiet=False):
         result = f"Fehler: {type(e).__name__}: {e}"
         db.log("warn", "", "", result)
     finally:
-        STATUS.update(running=False, step="", last_run=time.time(), last_searched=searched)
+        STATUS.update(running=False, step="", last_run=time.time(), last_searched=searched, stopping=False)
         LOCK.release()
     STATUS["last_result"] = result
     if not quiet or grabbed or proposed or not result[0].isdigit():      # Durchgänge ohne Ergebnis füllen das Protokoll nicht
