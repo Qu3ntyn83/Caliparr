@@ -51,6 +51,23 @@ cp .env.example .env
 docker compose up -d --build
 ```
 
+Ohne eigenen Build mit dem fertigen Image (amd64 und arm64):
+
+```yaml
+services:
+  caliparr:
+    image: ghcr.io/qu3ntyn83/caliparr:latest
+    container_name: caliparr
+    restart: unless-stopped
+    user: "1000:1000"          # braucht Schreibrecht auf ./data
+    ports: ["8586:8586"]
+    environment:
+      TZ: Europe/Berlin
+      WEB_USER: ""             # beide setzen, dann verlangt die Oberfläche eine Anmeldung
+      WEB_PASS: ""
+    volumes: ["./data:/data"]
+```
+
 ## Bilder
 
 | Ersetzt | Einstellungen |
