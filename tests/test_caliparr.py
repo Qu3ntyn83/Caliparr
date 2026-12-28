@@ -9,7 +9,7 @@ import httpx
 import pytest
 import uvicorn
 
-os.environ["DATA_DIR"] = tempfile.mkdtemp(prefix="caliparr-test-")
+os.environ.setdefault("DATA_DIR", tempfile.mkdtemp(prefix="caliparr-test-"))
 
 from app import db, engine, rules  # noqa: E402
 from tests import mock_arr  # noqa: E402
