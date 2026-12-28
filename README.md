@@ -8,6 +8,7 @@
   <a href="../../actions/workflows/ci.yml"><img src="../../actions/workflows/ci.yml/badge.svg" alt="Tests und Image"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/Lizenz-MIT-e2470d.svg" alt="Lizenz: MIT"></a>
   <img src="https://img.shields.io/badge/Python-3.13-1d5fa8.svg" alt="Python 3.13">
+  <a href="https://buymeacoffee.com/quentyn83"><img src="https://img.shields.io/badge/Buy%20Me%20a%20Coffee-unterst%C3%BCtzen-FFDD00?logo=buymeacoffee&logoColor=black" alt="Buy Me a Coffee"></a>
 </p>
 
 <picture>
@@ -16,6 +17,8 @@
 </picture>
 
 <sub>Alle Bilder zeigen eine Demo mit erfundenen Titeln.</sub>
+
+Projektseite: [Caliparr auf powerscripting.de](https://powerscripting.de/projekte/caliparr.html)
 
 Radarr, Sonarr und der Download-Client machen die Arbeit, Caliparr entscheidet nur, was sich lohnt. Je Titel zeigt ein Messschieber die jetzige Größe, die Ersatzgröße und die Sperrzone unter der Mindestbitrate.
 
@@ -180,6 +183,11 @@ Danach `docker compose up -d`. Angegeben wird der Pfad auf dem Docker-Host, nich
 
 Tests, Regeln und Hinweise stehen in [CONTRIBUTING.md](CONTRIBUTING.md), Änderungen im [CHANGELOG.md](CHANGELOG.md), Sicherheitshinweise in [SECURITY.md](SECURITY.md).
 
+## Unterstützen
+
+Caliparr ist kostenlos und quelloffen. Wenn es dir Platz spart, freue ich mich über einen Kaffee:
+[buymeacoffee.com/quentyn83](https://buymeacoffee.com/quentyn83)
+
 ## Lizenz
 
-[MIT](LICENSE). Radarr, Sonarr, Emby und Jellyfin sind Projekte ihrer jeweiligen Urheber, Caliparr gehört zu keinem davon.
+[MIT](LICENSE), © 2026 Torsten Weise. Radarr, Sonarr, Emby und Jellyfin sind Projekte ihrer jeweiligen Urheber, Caliparr gehört zu keinem davon.
