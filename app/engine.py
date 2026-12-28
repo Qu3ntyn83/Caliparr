@@ -295,7 +295,7 @@ def grab(item, cfg, ctx=None, release=None):
     system = item["system"]
     if cfg["require_recycle_bin"] and not arr.recycle_bin(system):
         raise arr.ArrError(f"{system.capitalize()}: kein Papierkorb konfiguriert (Einstellungen → Medienverwaltung). "
-                           "Ohne Rückweg lädt Shrinkarr nichts.")
+                           "Ohne Rückweg lädt Caliparr nichts.")
     if release is None:
         ctx, release = search(item, cfg, cfg["max_searches"])
         if release is None:
@@ -503,7 +503,7 @@ def track(item, cfg, queue):
     blocked = [q for q in mine if str(q.get("trackedDownloadState", "")).lower() in ("importblocked", "importpending")
                and str(q.get("trackedDownloadStatus", "")).lower() != "ok"]
     if replaced and blocked and len(blocked) == len(mine):
-        # alles ersetzt (von Shrinkarr erzwungen oder von Sonarr/Radarr selbst importiert); in der Warteschlange hängt nur
+        # alles ersetzt (von Caliparr erzwungen oder von Sonarr/Radarr selbst importiert); in der Warteschlange hängt nur
         # noch der Rest des Downloads (Samples, "already imported"): aufräumen, abschließen. Torrents bleiben im Client (Seeding).
         for q in mine:
             try:

@@ -21,7 +21,7 @@ DEFAULTS = {
     "scan_every_h": 6,              # Bibliothek so oft neu einlesen (Stunden)
     "max_searches": 20,             # Indexer-Suchen je Lauf
     "max_grabs": 5,                 # neue Downloads je Lauf
-    "max_active": 3,                # gleichzeitig offene Shrinkarr-Downloads
+    "max_active": 3,                # gleichzeitig offene Caliparr-Downloads
     "min_savings_pct": 25,
     "max_savings_pct": 90,
     "min_abs_savings_mb": 500,
@@ -63,11 +63,25 @@ DEFAULTS = {
 SECRET = ("radarr_api_key", "sonarr_api_key")
 
 
+def _adopt_old_db():
+    """Bis 0.9.6 hieß die Datei shrinkarr.db: einmalig umbenennen, vorher das Schreibprotokoll einarbeiten."""
+    old, new = (os.path.join(DATA_DIR, n) for n in ("shrinkarr.db", "caliparr.db"))
+    if os.path.exists(new) or not os.path.exists(old):
+        return
+    c = sqlite3.connect(old, timeout=30)
+    busy = c.execute("PRAGMA wal_checkpoint(TRUNCATE)").fetchone()[0]
+    c.close()
+    if busy:
+        raise RuntimeError("shrinkarr.db ist noch in Benutzung, alte Installation zuerst stoppen")
+    os.rename(old, new)
+
+
 def conn():
     c = getattr(_local, "c", None)
     if c is None:
         os.makedirs(DATA_DIR, exist_ok=True)
-        c = sqlite3.connect(os.path.join(DATA_DIR, "shrinkarr.db"), timeout=30, isolation_level=None)
+        _adopt_old_db()
+        c = sqlite3.connect(os.path.join(DATA_DIR, "caliparr.db"), timeout=30, isolation_level=None)
         c.row_factory = sqlite3.Row
         c.execute("PRAGMA journal_mode=WAL")
         _local.c = c

@@ -14,7 +14,7 @@ _GERMAN = re.compile(r"(?<![a-z])(german|deutsch|ger)(?![a-z])", re.I)
 _SUBBED = re.compile(r"(?<![a-z])(subbed|omu|ger(man)?[ ._-]?subs?|untertitel)(?![a-z])", re.I)
 _H265 = re.compile(r"(?<![a-z0-9])(x265|h[ ._]?265|hevc)(?![a-z0-9])", re.I)
 _AV1 = re.compile(r"(?<![a-z0-9])av1(?![a-z0-9])", re.I)
-# Ablehnungen, die nur sagen "ist kein Upgrade": genau die will Shrinkarr übergehen.
+# Ablehnungen, die nur sagen "ist kein Upgrade": genau die will Caliparr übergehen.
 _UPGRADE_ONLY = re.compile(r"cutoff|upgrad|equal or higher|existing file|custom format score|preferred word", re.I)
 _NEVER_IGNORE = re.compile(r"queue|blocklist|blacklist", re.I)
 
@@ -103,7 +103,7 @@ def audio_langs(file):
 
 
 def blocking_rejections(release):
-    """Ablehnungsgründe, die Shrinkarr nicht übergehen darf."""
+    """Ablehnungsgründe, die Caliparr nicht übergehen darf."""
     out = []
     for rej in release.get("rejections") or []:
         text = rej if isinstance(rej, str) else str(rej.get("reason") or rej.get("message") or rej)

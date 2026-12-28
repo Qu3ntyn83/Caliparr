@@ -53,7 +53,7 @@ async function loadStatus() {
   $("#runInfo").textContent = s.running ? s.step : !(s.configured.radarr || s.configured.sonarr)
     ? "Zuerst unter Einstellungen Radarr oder Sonarr eintragen."
     : `Sucht gerade nicht${c.geladen ? `, ${c.geladen} ${c.geladen === 1 ? "Download" : "Downloads"} unterwegs` : ""}. ${next} ${last}`;
-  $("#ver").textContent = "Shrinkarr " + s.version;
+  $("#ver").textContent = "Caliparr " + s.version;
   const n = { deutsch: s.foreign_titles, vorschlag: c.vorschlag, geladen: c.geladen, fertig: (c.importiert || 0) + (c.warnung || 0), kein_treffer: c.kein_treffer,
     fehler: c.fehler, ausgeschlossen: c.ausgeschlossen };
   const chips = $("#chips"); chips.innerHTML = "";

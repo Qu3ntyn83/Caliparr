@@ -1,8 +1,8 @@
-# Shrinkarr
+# Caliparr
 
-Verkleinert eine von Radarr und Sonarr verwaltete Bibliothek, indem es zu vorhandenen Filmen und Staffeln **kleinere Releases gleicher Auflösung und gleichwertiger Quelle** sucht, lädt und die alte Datei ersetzen lässt. Es wird nichts neu kodiert. Die Arbeit erledigen Radarr, Sonarr und der Download-Client; Shrinkarr entscheidet nur, was sich lohnt.
+Verkleinert eine von Radarr und Sonarr verwaltete Bibliothek, indem es zu vorhandenen Filmen und Staffeln **kleinere Releases gleicher Auflösung und gleichwertiger Quelle** sucht, lädt und die alte Datei ersetzen lässt. Es wird nichts neu kodiert. Die Arbeit erledigen Radarr, Sonarr und der Download-Client; Caliparr entscheidet nur, was sich lohnt.
 
-> Arbeitsname. Unter `dan6erbond/shrinkarr` gibt es bereits ein anderes Projekt gleichen Namens (qBittorrent-Aufräumer). Vor einer Veröffentlichung umbenennen.
+> Hieß bis Version 0.9.6 Shrinkarr. Das Setup-Skript übernimmt eine vorhandene Installation samt Datenbank und Einstellungen.
 
 ## Was es tut
 
@@ -11,7 +11,7 @@ Verkleinert eine von Radarr und Sonarr verwaltete Bibliothek, indem es zu vorhan
 3. **Suchen:** Für die Titel mit dem größten Abstand zur Mindestbitrate fragt es über Radarr/Sonarr die Indexer ab (begrenzt je Lauf).
 4. **Auswählen:** kleinstes Release, das alle Regeln erfüllt (siehe unten).
 5. **Laden:** Übergabe an Radarr/Sonarr, die wie gewohnt herunterladen und importieren. Die alte Datei wandert in deren Papierkorb.
-6. **Prüfen:** Nach dem Import kontrolliert Shrinkarr Größe, Mindestbitrate und Tonspur. Abweichungen stehen unter „Ersetzt“ mit dem Vermerk „prüfen“.
+6. **Prüfen:** Nach dem Import kontrolliert Caliparr Größe, Mindestbitrate und Tonspur. Abweichungen stehen unter „Ersetzt“ mit dem Vermerk „prüfen“.
 
 Serien werden **staffelweise** über Staffelpakete ersetzt, nie über Einzelfolgen. Specials (Staffel 0) und unvollständige Staffeln bleiben unberührt.
 
@@ -51,16 +51,16 @@ Vorhandene AV1-Dateien werden gegen das **kleinste H.264- oder H.265-Release gle
 ## Sicherheitsnetze
 
 - **Betriebsart** auf der Startseite: **Automatik** sucht laufend und lädt Treffer sofort, **Nachtlauf** sucht einmal täglich zur eingestellten Startzeit und lädt Treffer, **Testlauf** sucht laufend und sammelt nur Vorschläge, **Manuell** sucht nur auf Knopfdruck und sammelt Vorschläge. Beim ersten Start ist Testlauf aktiv.
-- **Dauerbetrieb:** In Automatik und Testlauf sucht Shrinkarr in kleinen Durchgängen, so viele Titel je Stunde wie eingestellt (Standard 12). Ein Durchgang umfasst mindestens 10 Titel; bei 12 je Stunde läuft also etwa alle 50 Minuten einer. Sind alle Download-Plätze belegt, wartet es. Die Bibliothek wird alle 6 Stunden neu eingelesen.
+- **Dauerbetrieb:** In Automatik und Testlauf sucht Caliparr in kleinen Durchgängen, so viele Titel je Stunde wie eingestellt (Standard 12). Ein Durchgang umfasst mindestens 10 Titel; bei 12 je Stunde läuft also etwa alle 50 Minuten einer. Sind alle Download-Plätze belegt, wartet es. Die Bibliothek wird alle 6 Stunden neu eingelesen.
 - **Papierkorb-Pflicht:** Ohne eingerichteten Papierkorb in Radarr/Sonarr (Einstellungen → Medienverwaltung) wird nichts geladen.
 - **Grenzen:** höchstens 3 offene Downloads gleichzeitig; ein von Hand gestarteter Lauf sucht höchstens 20 Titel und lädt höchstens 5.
 - **Abklingzeit:** Nach „kein Treffer“ wird derselbe Titel 30 Tage nicht erneut gesucht. Ersetzte Titel werden nie wieder angefasst.
 - **Ausschluss:** Tag `no-shrink` in Radarr/Sonarr oder Knopf „Ausschließen“.
-- **Blockierter Import:** Verweigert Radarr/Sonarr den Import, weil die neue Datei kein Upgrade ist, setzt Shrinkarr ihn nach 15 Minuten per manuellem Import durch. Abschaltbar.
+- **Blockierter Import:** Verweigert Radarr/Sonarr den Import, weil die neue Datei kein Upgrade ist, setzt Caliparr ihn nach 15 Minuten per manuellem Import durch. Abschaltbar.
 
 ## Papierkorb vor Emby verstecken (optional)
 
-Liegt der Papierkorb von Radarr/Sonarr innerhalb der Medienbibliothek, liest Emby ihn mit ein und zeigt ersetzte Fassungen doppelt. Trägt man die Ordner in `.env` ein, legt Shrinkarr darin `.ignore` (Emby bis 4.8, Jellyfin) und `.embyignore` mit dem Inhalt `*` (Emby ab 4.9) an:
+Liegt der Papierkorb von Radarr/Sonarr innerhalb der Medienbibliothek, liest Emby ihn mit ein und zeigt ersetzte Fassungen doppelt. Trägt man die Ordner in `.env` ein, legt Caliparr darin `.ignore` (Emby bis 4.8, Jellyfin) und `.embyignore` mit dem Inhalt `*` (Emby ab 4.9) an:
 
 ```
 RADARR_BIN=/medien/filme/.papierkorb
@@ -70,7 +70,7 @@ EXTRA_BIN=/medien/serien/.aussortiert
 
 Danach `docker compose up -d`. Angegeben wird der Pfad auf dem Docker-Host, nicht der aus Radarr/Sonarr.
 
-- Geprüft wird jede Minute. Radarr/Sonarr löschen im Papierkorb alles, was älter ist als ihre Aufbewahrungsfrist, also auch diese beiden Dateien; Shrinkarr frischt sie deshalb auf und legt sie nach „Papierkorb leeren“ neu an.
+- Geprüft wird jede Minute. Radarr/Sonarr löschen im Papierkorb alles, was älter ist als ihre Aufbewahrungsfrist, also auch diese beiden Dateien; Caliparr frischt sie deshalb auf und legt sie nach „Papierkorb leeren“ neu an.
 - Nur diese Ordner sind eingebunden, sonst sieht der Container von der Bibliothek weiterhin nichts.
 - Ob es geklappt hat, steht im Protokoll. Fehlt das Schreibrecht, steht dort eine Warnung.
 - Emby übernimmt die Änderung erst beim nächsten Bibliotheks-Scan (Geplante Aufgaben → Medienbibliothek scannen).
@@ -85,7 +85,7 @@ Ersetzte Dateien liegen im Papierkorb von Radarr/Sonarr, bis er geleert wird; er
 sudo bash deploy/setup.sh
 ```
 
-Das Skript legt `/opt/shrinkarr` an, baut das Image, startet den Container und wartet, bis er antwortet. Erneut ausgeführt aktualisiert es den Code; `data/` und `.env` bleiben erhalten.
+Das Skript legt `/opt/caliparr` an, baut das Image, startet den Container und wartet, bis er antwortet. Erneut ausgeführt aktualisiert es den Code; `data/` und `.env` bleiben erhalten.
 
 Danach in der Weboberfläche (`http://<host>:8586`) unter **Einstellungen** Radarr und Sonarr eintragen, **Testen**, dann **Nur einlesen**.
 
@@ -98,10 +98,10 @@ docker compose up -d --build
 
 ## Betrieb
 
-- Daten: `./data/shrinkarr.db` (SQLite, enthält die API-Keys). Liegt im VM-Backup; keine weiteren Daten.
+- Daten: `./data/caliparr.db` (SQLite, enthält die API-Keys). Liegt im VM-Backup; keine weiteren Daten.
 - Anmeldung: optional `WEB_USER`/`WEB_PASS` in `.env` (HTTP Basic). Ohne Anmeldung nur intern betreiben.
 - Updates: Image wird lokal gebaut, daher kein automatisches Update. Neuer Stand: Setup-Skript erneut ausführen.
-- Rückbau: `cd /opt/shrinkarr && sudo docker compose down && sudo rm -rf /opt/shrinkarr`
+- Rückbau: `cd /opt/caliparr && sudo docker compose down && sudo rm -rf /opt/caliparr`
 
 ## Grenzen
 

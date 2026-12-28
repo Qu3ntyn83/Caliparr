@@ -1,4 +1,4 @@
-/* Shrinkarr: Messprotokoll auf Millimeterpapier. Systemschriften, keine externen Dateien. */
+/* Caliparr: Messprotokoll auf Millimeterpapier. Systemschriften, keine externen Dateien. */
 :root {
   --paper: #f4f1e8; --grid: #d9d3c2; --ink: #1c1b18; --mute: #6b675c; --line: #1c1b18;
   --cut: #e2470d; --up: #1d5fa8; --ok: #1f7a4a; --warn: #b3261e; --card: #fbf9f3; --steel: #c9c4b4;

@@ -1,12 +1,12 @@
 services:
-  shrinkarr:
+  caliparr:
     build:
       context: .
       args:
         PUID: ${PUID:-1000}
         PGID: ${PGID:-1000}
-    image: shrinkarr:latest
-    container_name: shrinkarr
+    image: caliparr:latest
+    container_name: caliparr
     restart: unless-stopped
     ports:
       - "${BIND:-0.0.0.0}:${PORT:-8586}:8586"

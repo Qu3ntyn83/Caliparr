@@ -9,7 +9,7 @@ import httpx
 import pytest
 import uvicorn
 
-os.environ["DATA_DIR"] = tempfile.mkdtemp(prefix="shrinkarr-test-")
+os.environ["DATA_DIR"] = tempfile.mkdtemp(prefix="caliparr-test-")
 
 from app import db, engine, rules  # noqa: E402
 from tests import mock_arr  # noqa: E402
@@ -765,3 +765,24 @@ def test_paused_download_is_removed_and_blocklisted(fresh):
     db.update_item(other["id"], paused_ts=time.time() - 9 * 3600)
     engine.track_all(db.settings())
     assert db.item(other["id"])["state"] == "geladen" and rec2 in q
+
+
+def test_old_database_is_adopted(tmp_path, monkeypatch):
+    """Datenbank aus der Zeit als Shrinkarr wird samt noch nicht eingearbeitetem Schreibprotokoll übernommen."""
+    import shutil
+    import sqlite3
+    src, dst = tmp_path / "alt", tmp_path / "neu"
+    src.mkdir(), dst.mkdir()
+    c = sqlite3.connect(src / "shrinkarr.db")
+    c.execute("PRAGMA journal_mode=WAL")
+    c.execute("CREATE TABLE t (x)")
+    c.execute("INSERT INTO t VALUES (42)")
+    c.commit()
+    for f in src.iterdir():
+        shutil.copy(f, dst)                          # Kopie bei offener Verbindung: Daten stehen noch im -wal
+    c.close()
+    monkeypatch.setattr(db, "DATA_DIR", str(dst))
+    db._adopt_old_db()
+    assert not (dst / "shrinkarr.db").exists()
+    assert sqlite3.connect(dst / "caliparr.db").execute("SELECT x FROM t").fetchone() == (42,)
+    db._adopt_old_db()                               # zweiter Aufruf ändert nichts

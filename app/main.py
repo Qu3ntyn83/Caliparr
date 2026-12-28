@@ -1,4 +1,4 @@
-"""Shrinkarr: Weboberfläche, API und Zeitplan."""
+"""Caliparr: Weboberfläche, API und Zeitplan."""
 import base64
 import json
 import os
@@ -14,7 +14,7 @@ from fastapi.staticfiles import StaticFiles
 
 from . import arr, bins, db, engine
 
-VERSION = "0.9.6"
+VERSION = "0.10.0"
 STATIC = os.path.join(os.path.dirname(__file__), "static")
 WEB_USER, WEB_PASS = os.environ.get("WEB_USER", ""), os.environ.get("WEB_PASS", "")
 _stop = threading.Event()
@@ -96,7 +96,7 @@ async def lifespan(_app):
     _stop.set()
 
 
-app = FastAPI(title="Shrinkarr", version=VERSION, lifespan=lifespan, docs_url=None, redoc_url=None)
+app = FastAPI(title="Caliparr", version=VERSION, lifespan=lifespan, docs_url=None, redoc_url=None)
 
 
 @app.middleware("http")
@@ -110,7 +110,7 @@ async def auth(request: Request, call_next):
         except Exception:
             ok = False
         if not ok:
-            return Response(status_code=401, headers={"WWW-Authenticate": 'Basic realm="Shrinkarr"'})
+            return Response(status_code=401, headers={"WWW-Authenticate": 'Basic realm="Caliparr"'})
     return await call_next(request)
 
 
