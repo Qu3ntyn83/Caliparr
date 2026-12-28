@@ -1,10 +1,65 @@
-# Caliparr
+<p align="center"><img src="docs/logo.svg" alt="Caliparr" width="180"></p>
 
-Verkleinert eine von Radarr und Sonarr verwaltete Bibliothek, indem es zu vorhandenen Filmen und Staffeln **kleinere Releases gleicher Auflösung und gleichwertiger Quelle** sucht, lädt und die alte Datei ersetzen lässt. Es wird nichts neu kodiert. Die Arbeit erledigen Radarr, Sonarr und der Download-Client; Caliparr entscheidet nur, was sich lohnt.
+<h1 align="center">Caliparr</h1>
 
-> Hieß bis Version 0.9.6 Shrinkarr. Das Setup-Skript übernimmt eine vorhandene Installation samt Datenbank und Einstellungen.
+<p align="center">Schafft Platz in einer Radarr- und Sonarr-Bibliothek: tauscht große Dateien gegen<br><strong>kleinere Releases gleicher Auflösung und gleichwertiger Quelle</strong>. Ohne Neukodieren.</p>
 
-## Was es tut
+<p align="center">
+  <a href="../../actions/workflows/ci.yml"><img src="../../actions/workflows/ci.yml/badge.svg" alt="Tests und Image"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/Lizenz-MIT-e2470d.svg" alt="Lizenz: MIT"></a>
+  <img src="https://img.shields.io/badge/Python-3.13-1d5fa8.svg" alt="Python 3.13">
+</p>
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/uebersicht-dunkel.webp">
+  <img src="docs/uebersicht.webp" alt="Übersicht mit freigeräumtem Platz, Betriebsart und drei Vorschlägen, je Titel ein Messschieber von der jetzigen auf die neue Größe">
+</picture>
+
+<sub>Alle Bilder zeigen eine Demo mit erfundenen Titeln.</sub>
+
+Radarr, Sonarr und der Download-Client machen die Arbeit, Caliparr entscheidet nur, was sich lohnt. Je Titel zeigt ein Messschieber die jetzige Größe, die Ersatzgröße und die Sperrzone unter der Mindestbitrate.
+
+- **Kleiner bei gleicher Qualitätsstufe:** Auflösung und Quelle bleiben, eine Mindestbitrate je Codec verhindert kaputtgesparte Releases
+- **Deutsche Tonspur als Regel:** nach dem Import an den Tonspuren der neuen Datei kontrolliert, umschaltbar auf andere Sprachregeln
+- **Vier Betriebsarten:** Automatik, Nachtlauf, Testlauf und Manuell. Beim ersten Start läuft der Testlauf, er lädt nichts
+- **Rückweg eingebaut:** Ohne Papierkorb in Radarr und Sonarr wird nichts ersetzt
+- **Optional:** niedrige Auflösungen aufwerten, fehlendes Deutsch nachziehen, AV1 ersetzen
+- **Ein Container** mit SQLite, ohne Konto und ohne externe Dienste
+
+> Caliparr bringt keine Indexer und keine Inhalte mit. Es nutzt nur, was in deinem Radarr und Sonarr eingerichtet ist. Welche Inhalte du laden darfst, richtet sich nach dem Recht an deinem Wohnort.
+
+## Schnellstart
+
+Voraussetzung: Docker mit Compose-Plugin, Radarr oder Sonarr mit API v3 und eingerichtetem Papierkorb.
+
+```bash
+git clone https://github.com/Qu3ntyn83/Caliparr.git caliparr && cd caliparr
+sudo bash deploy/setup.sh
+```
+
+Das Skript legt `/opt/caliparr` an, baut das Image, startet den Container und wartet, bis er antwortet. Danach in `http://<host>:8586`:
+
+1. Unter **Einstellungen** Radarr und Sonarr eintragen und **Testen**.
+2. **Nur einlesen** drücken. Caliparr zeigt, wie viele Titel infrage kommen.
+3. Im **Testlauf** ein paar Vorschläge ansehen und einzelne von Hand laden.
+4. Erst wenn die Ergebnisse passen, auf **Nachtlauf** oder **Automatik** stellen.
+
+Von Hand statt per Skript:
+
+```bash
+cp .env.example .env
+docker compose up -d --build
+```
+
+## Bilder
+
+| Ersetzt | Einstellungen |
+| --- | --- |
+| ![Liste der ersetzten Titel mit alter und neuer Größe](docs/ersetzt.webp) | ![Einstellungen mit Grenzen, Sprache und Mindestbitrate](docs/einstellungen.webp) |
+
+<p align="center"><img src="docs/handy.webp" alt="Übersicht auf dem Handy" width="260"></p>
+
+## So arbeitet Caliparr
 
 1. **Einlesen:** Filme aus Radarr, Staffeln aus Sonarr, jeweils mit Größe, Laufzeit, Qualitätsstufe.
 2. **Aussortieren:** Was unter der Mindestgröße liegt, das Ausschluss-Tag trägt, unvollständig ist oder schon nah an der Mindestbitrate liegt, wird nie gesucht.
@@ -13,7 +68,7 @@ Verkleinert eine von Radarr und Sonarr verwaltete Bibliothek, indem es zu vorhan
 5. **Laden:** Übergabe an Radarr/Sonarr, die wie gewohnt herunterladen und importieren. Die alte Datei wandert in deren Papierkorb.
 6. **Prüfen:** Nach dem Import kontrolliert Caliparr Größe, Mindestbitrate und Tonspur. Abweichungen stehen unter „Ersetzt“ mit dem Vermerk „prüfen“.
 
-Serien werden **staffelweise** über Staffelpakete ersetzt, nie über Einzelfolgen. Specials (Staffel 0) und unvollständige Staffeln bleiben unberührt.
+Beim Verkleinern werden Serien **staffelweise** über Staffelpakete ersetzt. Einzelne Folgen sucht nur „Deutsch nachziehen“. Specials (Staffel 0) und unvollständige Staffeln bleiben unberührt.
 
 ## Regeln für ein Ersatz-Release
 
@@ -30,24 +85,6 @@ Serien werden **staffelweise** über Staffelpakete ersetzt, nie über Einzelfolg
 
 Die Mindestbitrate ist der eigentliche Qualitätsregler. „Gleiche Qualitätsstufe“ sagt nur etwas über Quelle und Auflösung, nicht über die Bildqualität. Wer vorsichtiger sein will, hebt die Werte an.
 
-## Aufwerten (optional, standardmäßig aus)
-
-Titel unter der Zielauflösung (Standard 1080p) werden nicht verkleinert, sondern durch das **kleinste Release in Zielauflösung** ersetzt, das im gewählten Größenbereich liegt (Film: 2 bis 10 GB, Serien: 0,5 bis 3 GB je Folge). Quelle mindestens WEB-DL, Sprache und Mindestbitrate wie beim Verkleinern. Ist Aufwerten an, bekommt es die Hälfte der Suchen je Lauf. Lässt das Qualitätsprofil in Radarr/Sonarr die Zielstufe nicht zu, wird nichts geladen.
-
-## Deutsch nachziehen (optional, standardmäßig aus)
-
-Bereinigt gemischt geladene Bibliotheken: Folgen, Staffeln und (abschaltbar) Filme **ohne deutsche Tonspur** werden durch deutsche Releases ersetzt. Maßgeblich sind die echten Tonspuren der Dateien, nicht der Dateiname.
-
-- Fehlt Deutsch in der ganzen Staffel, wird zuerst ein deutsches Staffelpaket gesucht.
-- Sonst, und wenn es kein Paket gibt, wird **folgenweise** gesucht; Folgen mit deutscher Tonspur bleiben unangetastet.
-- Jede Folge kostet eine Indexer-Suche. Reicht das Kontingent eines Laufs nicht, macht der nächste weiter.
-- Gleiche Auflösung, Quelle nicht schlechter, kleinstes Release über der Mindestbitrate bis zur Obergrenze (Film 15 GB, Folge 4 GB). Mit „vorhandene Sprachen erhalten“ muss es ein DL-Release sein.
-- Doppelfolgen in einer Datei werden nicht automatisch ersetzt.
-
-## AV1 ersetzen (optional, standardmäßig aus)
-
-Vorhandene AV1-Dateien werden gegen das **kleinste H.264- oder H.265-Release gleicher Auflösung** getauscht (Film höchstens 12 GB, Serien höchstens 3 GB je Folge; Untergrenze ist die Mindestbitrate). Quelle nicht schlechter als die Vorlage. Bevorzugt das Qualitätsprofil in Radarr/Sonarr AV1 über Custom Formats, holt es AV1 später womöglich zurück; dann AV1 dort abwerten.
-
 ## Sicherheitsnetze
 
 - **Betriebsart** auf der Startseite: **Automatik** sucht laufend und lädt Treffer sofort, **Nachtlauf** sucht einmal täglich zur eingestellten Startzeit und lädt Treffer, **Testlauf** sucht laufend und sammelt nur Vorschläge, **Manuell** sucht nur auf Knopfdruck und sammelt Vorschläge. Beim ersten Start ist Testlauf aktiv.
@@ -58,7 +95,35 @@ Vorhandene AV1-Dateien werden gegen das **kleinste H.264- oder H.265-Release gle
 - **Ausschluss:** Tag `no-shrink` in Radarr/Sonarr oder Knopf „Ausschließen“.
 - **Blockierter Import:** Verweigert Radarr/Sonarr den Import, weil die neue Datei kein Upgrade ist, setzt Caliparr ihn nach 15 Minuten per manuellem Import durch. Abschaltbar.
 
-## Papierkorb vor Emby verstecken (optional)
+## Zusatzfunktionen
+
+Alle drei sind ab Werk ausgeschaltet.
+
+### Aufwerten
+
+Titel unter der Zielauflösung (Standard 1080p) werden nicht verkleinert, sondern durch das **kleinste Release in Zielauflösung** ersetzt, das im gewählten Größenbereich liegt (Film: 2 bis 10 GB, Serien: 0,5 bis 3 GB je Folge). Quelle mindestens WEB-DL, Sprache und Mindestbitrate wie beim Verkleinern. Ist Aufwerten an, bekommt es die Hälfte der Suchen je Lauf. Lässt das Qualitätsprofil in Radarr/Sonarr die Zielstufe nicht zu, wird nichts geladen.
+
+### Deutsch nachziehen
+
+Bereinigt gemischt geladene Bibliotheken: Folgen, Staffeln und (abschaltbar) Filme **ohne deutsche Tonspur** werden durch deutsche Releases ersetzt. Maßgeblich sind die echten Tonspuren der Dateien, nicht der Dateiname.
+
+- Fehlt Deutsch in der ganzen Staffel, wird zuerst ein deutsches Staffelpaket gesucht.
+- Sonst, und wenn es kein Paket gibt, wird **folgenweise** gesucht; Folgen mit deutscher Tonspur bleiben unangetastet.
+- Jede Folge kostet eine Indexer-Suche. Reicht das Kontingent eines Laufs nicht, macht der nächste weiter.
+- Gleiche Auflösung, Quelle nicht schlechter, kleinstes Release über der Mindestbitrate bis zur Obergrenze (Film 15 GB, Folge 4 GB). Mit „vorhandene Sprachen erhalten“ muss es ein DL-Release sein.
+- Doppelfolgen in einer Datei werden nicht automatisch ersetzt.
+
+### AV1 ersetzen
+
+Vorhandene AV1-Dateien werden gegen das **kleinste H.264- oder H.265-Release gleicher Auflösung** getauscht (Film höchstens 12 GB, Serien höchstens 3 GB je Folge; Untergrenze ist die Mindestbitrate). Quelle nicht schlechter als die Vorlage. Bevorzugt das Qualitätsprofil in Radarr/Sonarr AV1 über Custom Formats, holt es AV1 später womöglich zurück; dann AV1 dort abwerten.
+
+## Papierkorb
+
+### Leeren
+
+Ersetzte Dateien liegen im Papierkorb von Radarr/Sonarr, bis er geleert wird; erst dann ist der Platz frei. Für jeden über `RADARR_BIN`, `SONARR_BIN` oder `EXTRA_BIN` eingebundenen Ordner zeigt **Einstellungen → Papierkorb** Anzahl und Größe der Dateien und bietet **Leeren** an. Wahlweise bleibt liegen, was jünger ist als eine Anzahl Tage, damit sich die letzten Ersetzungen noch zurückholen lassen. Leeren löscht endgültig. Die Emby-Marker bleiben stehen.
+
+### Vor Emby verstecken (optional)
 
 Liegt der Papierkorb von Radarr/Sonarr innerhalb der Medienbibliothek, liest Emby ihn mit ein und zeigt ersetzte Fassungen doppelt. Trägt man die Ordner in `.env` ein, legt Caliparr darin `.ignore` (Emby bis 4.8, Jellyfin) und `.embyignore` mit dem Inhalt `*` (Emby ab 4.9) an:
 
@@ -75,48 +140,29 @@ Danach `docker compose up -d`. Angegeben wird der Pfad auf dem Docker-Host, nich
 - Ob es geklappt hat, steht im Protokoll. Fehlt das Schreibrecht, steht dort eine Warnung.
 - Emby übernimmt die Änderung erst beim nächsten Bibliotheks-Scan (Geplante Aufgaben → Medienbibliothek scannen).
 
-## Papierkorb leeren
-
-Ersetzte Dateien liegen im Papierkorb von Radarr/Sonarr, bis er geleert wird; erst dann ist der Platz frei. Für jeden über `RADARR_BIN`, `SONARR_BIN` oder `EXTRA_BIN` eingebundenen Ordner zeigt **Einstellungen → Papierkorb** Anzahl und Größe der Dateien und bietet **Leeren** an. Wahlweise bleibt liegen, was jünger ist als eine Anzahl Tage, damit sich die letzten Ersetzungen noch zurückholen lassen. Leeren löscht endgültig. Die Emby-Marker bleiben stehen.
-
-## Installation
-
-```bash
-sudo bash deploy/setup.sh
-```
-
-Das Skript legt `/opt/caliparr` an, baut das Image, startet den Container und wartet, bis er antwortet. Erneut ausgeführt aktualisiert es den Code; `data/` und `.env` bleiben erhalten.
-
-Danach in der Weboberfläche (`http://<host>:8586`) unter **Einstellungen** Radarr und Sonarr eintragen, **Testen**, dann **Nur einlesen**.
-
-Von Hand:
-
-```bash
-cp .env.example .env
-docker compose up -d --build
-```
-
 ## Betrieb
 
-- Daten: `./data/caliparr.db` (SQLite, enthält die API-Keys). Liegt im VM-Backup; keine weiteren Daten.
+- Daten: `./data/caliparr.db` (SQLite, enthält die API-Keys). Weitere Daten gibt es nicht, für eine Sicherung reicht das Verzeichnis `data`.
 - Anmeldung: optional `WEB_USER`/`WEB_PASS` in `.env` (HTTP Basic). Ohne Anmeldung nur intern betreiben.
-- Updates: Image wird lokal gebaut, daher kein automatisches Update. Neuer Stand: Setup-Skript erneut ausführen.
+- Updates: `git pull`, dann `sudo bash deploy/setup.sh`. Das ersetzt den Code, `data/` und `.env` bleiben erhalten.
 - Rückbau: `cd /opt/caliparr && sudo docker compose down && sudo rm -rf /opt/caliparr`
+- Umstieg von Shrinkarr (Name bis Version 0.9.6): Das Setup-Skript übernimmt eine vorhandene Installation samt Datenbank und Einstellungen.
 
 ## Grenzen
 
-- Geprüft gegen eine nachgebildete Radarr-/Sonarr-API (`tests/mock_arr.py`), **nicht** gegen echte Instanzen. Erste Läufe im Testlauf beobachten.
+- Die automatischen Tests laufen gegen eine nachgebildete Radarr-/Sonarr-API (`tests/mock_arr.py`). Die ersten Läufe auf der eigenen Bibliothek deshalb im Testlauf beobachten.
 - Die Tonspur-Prüfung nach dem Import stützt sich auf die Angaben von Radarr/Sonarr. Fehlen sie, gibt es keine Warnung.
 - HDR, Dolby Vision und Tonformate werden nicht verglichen. Ein kleineres Release kann Atmos gegen AC3 tauschen.
 - Erlaubt das Qualitätsprofil Upgrades über Custom-Format-Punkte, kann Radarr/Sonarr später wieder ein größeres Release holen.
 
-## Tests
+## Verwandtes
 
-```bash
-pip install -r requirements.txt pytest
-python -m pytest -q tests
-```
+[Slimarr](https://github.com/theantipopau/slimarr) verfolgt dieselbe Idee für Plex und Usenet. Caliparr setzt auf Radarr und Sonarr statt auf Plex, lädt auch über Torrents und verlangt ab Werk eine deutsche Tonspur.
+
+## Mitarbeiten
+
+Tests, Regeln und Hinweise stehen in [CONTRIBUTING.md](CONTRIBUTING.md), Änderungen im [CHANGELOG.md](CHANGELOG.md), Sicherheitshinweise in [SECURITY.md](SECURITY.md).
 
 ## Lizenz
 
-MIT
+[MIT](LICENSE). Radarr, Sonarr, Emby und Jellyfin sind Projekte ihrer jeweiligen Urheber, Caliparr gehört zu keinem davon.

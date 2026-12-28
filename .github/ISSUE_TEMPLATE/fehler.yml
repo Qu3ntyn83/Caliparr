@@ -1,0 +1,26 @@
+name: Fehler melden
+description: Caliparr verhält sich anders als beschrieben
+labels: [bug]
+body:
+  - type: input
+    id: version
+    attributes:
+      label: Version
+      description: Steht unten auf der Seite
+    validations: {required: true}
+  - type: input
+    id: arr
+    attributes:
+      label: Radarr-/Sonarr-Version und Download-Client
+    validations: {required: true}
+  - type: textarea
+    id: was
+    attributes:
+      label: Was ist passiert, was hast du erwartet?
+    validations: {required: true}
+  - type: textarea
+    id: protokoll
+    attributes:
+      label: Protokoll
+      description: Zeilen aus dem Reiter „Protokoll“ oder aus docker logs caliparr. API-Schlüssel und Adressen vorher entfernen.
+      render: text

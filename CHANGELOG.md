@@ -1,0 +1,45 @@
+# Änderungen
+
+## Unveröffentlicht
+
+- README neu gegliedert, mit Screenshots aus einer Demo mit erfundenen Titeln
+- GitHub Actions: Tests bei jedem Push, Image für amd64 und arm64
+- Hinweise zu Sicherheit und Mitarbeit, Vorlagen für Issues
+
+## 0.10.0 (28.12.2026)
+
+- Umbenannt in Caliparr, vorher Shrinkarr. Das Setup-Skript übernimmt eine vorhandene Installation samt Datenbank
+
+## 0.9.0 bis 0.9.6 (27.12.2026)
+
+- Dauerbetrieb mit einstellbarem Takt (Titel je Stunde)
+- Vier Betriebsarten auf der Startseite: Automatik, Nachtlauf, Testlauf, Manuell
+- Laufenden Lauf stoppen
+- Dauerhaft angehaltene Downloads entfernen und sperren
+- Einstellungen auf breiten Bildschirmen mehrspaltig
+
+## 0.8.0 bis 0.8.4 (26. und 27.12.2026)
+
+- Papierkorb leeren, je Ordner und wahlweise nur Älteres
+- „Unterwegs“ nennt Usenet oder Torrent, Download-Client und Indexer
+- Filme nur ersetzen, wenn Titel oder Erscheinungsjahr passen
+- Releases, die Radarr oder Sonarr einem anderen Titel zuordnen, werden nicht gewählt
+- Verschwundene Downloads gelten nach einer Stunde als Fehler
+
+## 0.7.0 bis 0.7.4 (25.12.2026)
+
+- Papierkorb-Ordner vor Emby verstecken
+- Download-Stand mit Fortschritt und Restzeit
+- Usenet bevorzugen, 3D-Fassungen ausschließen
+
+## 0.6.0 bis 0.6.5 (24. und 25.12.2026)
+
+- „Deutsch nachziehen“ für Folgen, Staffeln und Filme ohne deutsche Tonspur
+- Samples blockieren den Import nicht mehr
+
+## 0.1.0 bis 0.5.3 (24.12.2026)
+
+- Erste Fassung: kleinere Releases über Radarr und Sonarr suchen und ersetzen
+- Qualitätsmodus nach Auflösung und Quelle, Mindestbitrate je Auflösung und Codec
+- Aufwerten niedriger Auflösungen, vorhandene AV1-Dateien ersetzen
+- Sprachen aus den echten Tonspuren statt aus dem Dateinamen
