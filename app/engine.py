@@ -442,6 +442,17 @@ def _progress(mine):
     return " · ".join(x for x in (f"lädt {pct}".strip(), f"noch {left_t}" if left_t and left_t != "00:00:00" else "") if x)
 
 
+def _client_paused(queue, mine):
+    """Hat jemand den ganzen Download-Client angehalten (dann abwarten) oder hängen die Downloads einzeln?
+    Usenet-Clients laden der Reihe nach: Bei einer Pause ist höchstens einer angefangen, der Rest steht bei 0 %.
+    Sind mehrere angefangen und angehalten, lief der Client nach jedem weiter, also hängt jeder für sich."""
+    if len(queue) <= len(mine) or any(str(q.get("status", "")).lower() != "paused" for q in queue):
+        return False
+    started = {q.get("downloadId") or q.get("id") for q in queue if str(q.get("protocol", "")).lower() == "usenet"
+               and 0 < (q.get("sizeleft") or 0) < (q.get("size") or 0)}
+    return not (len(started) > 1 and any((q.get("downloadId") or q.get("id")) in started for q in mine))
+
+
 def _failed_in_history(item, system):
     """Meldung, falls Sonarr/Radarr den Download seit dem Laden als fehlgeschlagen verbucht hat, sonst ''."""
     try:
@@ -530,9 +541,7 @@ def track(item, cfg, queue):
     if mine:
         paused = [q for q in mine if str(q.get("status", "")).lower() == "paused"]
         # Angehalten heißt bei SABnzbd meist: verschlüsseltes Archiv oder fehlende Teile. Das löst sich nicht von selbst.
-        # Steht aber die ganze Warteschlange (mehrere Einträge, alle angehalten), hat jemand den Client pausiert: abwarten.
-        whole_queue = len(queue) > len(mine) and all(str(q.get("status", "")).lower() == "paused" for q in queue)
-        if paused and len(paused) == len(mine) and not whole_queue:
+        if paused and len(paused) == len(mine) and not _client_paused(queue, mine):
             since = item["paused_ts"] or now
             limit = float(cfg.get("paused_give_up_min") or 0) * 60
             if not item["paused_ts"]:

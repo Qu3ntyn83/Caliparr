@@ -767,6 +767,32 @@ def test_paused_download_is_removed_and_blocklisted(fresh):
     assert db.item(other["id"])["state"] == "geladen" and rec2 in q
 
 
+def test_all_downloads_stuck_is_not_a_paused_client(fresh):
+    """Mehrere angefangene Usenet-Downloads stehen, sonst ist nichts in der Warteschlange: jeder für sich hängt (Indiana Jones,
+    dreimal verschlüsselt). Ein pausierter Client hinterlässt dagegen höchstens einen angefangenen, der Rest steht bei 0 %."""
+    db.save_settings({"dry_run": False, "quality_mode": "same_quality", "paused_give_up_min": 180})
+    engine.run()
+    q = mock_arr.S["queue"]["radarr"]
+    mine = [i for i in db.items("state='geladen'") if i["system"] == "radarr"]
+    assert len(q) >= 2 and len(mine) == len(q)
+    for n, r in enumerate(q):                                   # Client pausiert: einer angefangen, die anderen warten
+        r.update(status="paused", protocol="usenet", size=1000, sizeleft=500 if n == 0 else 1000)
+    engine.track_all(db.settings())
+    assert all(db.item(i["id"])["paused_ts"] == 0 for i in mine)
+    for r in q:                                                 # Torrents laden nebeneinander: mehrere angefangene beweisen nichts
+        r.update(protocol="torrent", sizeleft=500)
+    engine.track_all(db.settings())
+    assert all(db.item(i["id"])["paused_ts"] == 0 for i in mine)
+    for r in q:
+        r.update(protocol="usenet")
+    engine.track_all(db.settings())
+    assert all(db.item(i["id"])["paused_ts"] > 0 for i in mine)
+    for i in mine:
+        db.update_item(i["id"], paused_ts=time.time() - 181 * 60)
+    engine.track_all(db.settings())
+    assert all(db.item(i["id"])["state"] == "fehler" for i in mine) and not mock_arr.S["queue"]["radarr"]
+
+
 def test_old_database_is_adopted(tmp_path, monkeypatch):
     """Datenbank aus der Zeit als Shrinkarr wird samt noch nicht eingearbeitetem Schreibprotokoll übernommen."""
     import shutil

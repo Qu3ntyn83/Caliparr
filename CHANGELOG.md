@@ -6,6 +6,10 @@
 - GitHub Actions: Tests bei jedem Push, Image für amd64 und arm64
 - Hinweise zu Sicherheit und Mitarbeit, Vorlagen für Issues
 
+## 0.10.1 (29.12.2026)
+
+- Behoben: Hingen alle Downloads der Warteschlange einzeln fest (etwa mehrere verschlüsselte Archive), hielt Caliparr den Download-Client für pausiert und entfernte sie nie
+
 ## 0.10.0 (28.12.2026)
 
 - Umbenannt in Caliparr, vorher Shrinkarr. Das Setup-Skript übernimmt eine vorhandene Installation samt Datenbank
