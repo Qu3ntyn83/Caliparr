@@ -6,6 +6,10 @@
 - GitHub Actions: Tests bei jedem Push, Image für amd64 und arm64
 - Hinweise zu Sicherheit und Mitarbeit, Vorlagen für Issues
 
+## 0.10.2 (30.12.2026)
+
+- Behoben: DVD-Abbilder (DVD-R, `.iso`, `.img`) galten als Remux und konnten normale Videodateien ersetzen
+
 ## 0.10.1 (29.12.2026)
 
 - Behoben: Hingen alle Downloads der Warteschlange einzeln fest (etwa mehrere verschlüsselte Archive), hielt Caliparr den Download-Client für pausiert und entfernte sie nie

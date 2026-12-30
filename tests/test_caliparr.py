@@ -536,6 +536,20 @@ def test_3d_releases_rejected():
         assert not rules.is_3d(t), t
 
 
+def test_disc_images_rejected():
+    """DVD-Abbilder sind keine Videodatei; Radarr meldet DVD-R als Quelle dvd mit Zusatz remux."""
+    cfg = {"allow_av1": False, "hdr_guard": True}
+    for t in ("127.Hours.GERMAN.2010.DL.PAL.DVDR-OldsMan", "Curse.of.Chucky.German.2013.DL.PAL.DVDR-MOViEiT", "Film.2010.German.DVD9-GRP",
+              "Film.2010.German.COMPLETE.BLURAY-GRP", "Film.2012.German.DVD-R", "Film.2012.COMPLETE.UHD.BLURAY-X"):
+        assert rules.is_disc(t) and not all(ok for ok, _ in rules.compat_checks(t, {}, cfg, "480")), t
+    for t in ("Futurama.S03.Complete.German.DL.FS.DVDRip.XviD-TVS", "Futurama.S04.Complete.German.DL.FS.DVD.Rip.REPACK.X.viD-TVS",
+              "Serie.S01.COMPLETE.German.BluRay.x264-GRP", "Serie.S01.German.COMPLETE.BluRay.1080p.x265-GRP", "Film.DVD-Rip.German.XviD"):
+        assert not rules.is_disc(t), t
+    q = {"quality": {"quality": {"id": 23, "name": "DVD-R", "source": "dvd", "resolution": 480, "modifier": "remux"}}}
+    assert rules.quality_of(q)["source"] == ""
+    assert rules.source_ok("", "dvd") and not rules.source_ok("dvd", "")
+
+
 def test_vanished_download_and_self_import(fresh):
     """Verschwindet ein Download ohne Import, meldet der Verlauf den Fehlschlag; hat Sonarr/Radarr selbst importiert und
     der Eintrag hängt nur noch blockiert, wird abgeschlossen. Torrents bleiben dabei im Client."""

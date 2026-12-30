@@ -125,6 +125,8 @@ _RANK = {"bluray": 3, "webdl": 2, "web": 2, "webrip": 1, "tv": 0, "television": 
 def source_of(q):
     """Quelle als Kurzform: remux, bluray, webdl, webrip, tv, dvd oder '' (unbrauchbar: Disc-Abbild, Cam, unbekannt)."""
     src, mod = str(q.get("source") or "").lower(), str(q.get("modifier") or "").lower()
+    if src == "dvd" and mod == "remux":                # Radarr führt DVD-R (ganzes DVD-Abbild) als "dvd" + "remux"
+        return ""
     if mod == "remux" or src == "blurayraw":           # Sonarr führt Remux als Quelle "blurayRaw"
         return "remux"
     if mod in ("brdisk", "rawhd", "screener", "regional") or src == "televisionraw":
@@ -166,6 +168,16 @@ def is_3d(title):
     return bool(_3D.search(title or ""))
 
 
+_DISC = re.compile(r"(?<![a-z0-9])(dvd-?r|dvd-?[59]|bd-?(25|50|66|100)|iso|img|bdmv|video_ts)(?![a-z0-9])", re.I)
+_FULL_DISC = re.compile(r"(?<![a-z0-9])(complete|full)[ ._-](uhd[ ._-])?(blu-?ray|dvd)(?![a-z0-9]|[ ._-]?rip)", re.I)
+
+
+def is_disc(title):
+    """Ganzes Disc-Abbild (.iso/.img, DVD-R, DVD5/9, vollständige Blu-ray) statt einer Videodatei."""
+    title = title or ""
+    return bool(_DISC.search(title) or (_FULL_DISC.search(title) and not re.search(r"[xh][ ._]?26[45]|hevc|av1|xvid", title, re.I)))
+
+
 def compat_checks(title, ctx, cfg, target_bucket):
     """Prüfungen, die nichts mit Größe zu tun haben, aber die Wiedergabe verschlechtern können."""
     return [
@@ -174,6 +186,7 @@ def compat_checks(title, ctx, cfg, target_bucket):
          "HDR-Release für SDR-Vorlage"),
         (not _BAD_AUDIO.search(title), "Ton aus Mitschnitt (MD/LD)"),
         (not is_3d(title), "3D-Fassung"),
+        (not is_disc(title), "Disc-Abbild (ISO/DVD-R)"),
     ]
 
 
