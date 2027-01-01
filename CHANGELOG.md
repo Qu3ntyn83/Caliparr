@@ -6,6 +6,10 @@
 - GitHub Actions: Tests bei jedem Push, Image für amd64 und arm64
 - Hinweise zu Sicherheit und Mitarbeit, Vorlagen für Issues
 
+## 0.11.0 (1.1.2027)
+
+- Neu: Pause bei überlastetem Netzlaufwerk (z. B. RAID-Bereinigung). Läuft es wieder 15 Minuten stabil, geht es von selbst weiter; Fristen laufender Downloads verlängern sich um die Pause, ein verpasster Nachtlauf wird nachgeholt
+
 ## 0.10.4 (1.1.2027)
 
 - Importe werden bis zu sechsmal mit wachsendem Abstand über gut 31 Stunden versucht, damit ein zeitweise hängendes Netzlaufwerk (etwa bei einer RAID-Bereinigung) sie nicht scheitern lässt

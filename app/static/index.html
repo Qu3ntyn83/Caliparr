@@ -160,6 +160,7 @@
         <legend>Sicherheit</legend>
         <label class="check"><input type="checkbox" name="require_recycle_bin"> Nur laden, wenn in Radarr/Sonarr ein Papierkorb eingerichtet ist</label>
         <label class="check"><input type="checkbox" name="force_import"> Blockierten Import nach Wartezeit durchsetzen</label>
+        <label class="check"><input type="checkbox" name="nas_guard"> Pausieren, solange das Netzlaufwerk überlastet ist (braucht einen in .env eingetragenen Papierkorb)</label>
         <div class="grid">
           <label>Wartezeit Import (Minuten)<input name="import_wait_min" type="number" min="1"></label>
           <label>Download aufgeben nach (Stunden)<input name="give_up_hours" type="number" min="1"></label>

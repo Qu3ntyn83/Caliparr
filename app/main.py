@@ -12,15 +12,16 @@ from fastapi import BackgroundTasks, FastAPI, HTTPException, Request
 from fastapi.responses import FileResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 
-from . import arr, bins, db, engine
+from . import arr, bins, db, engine, watch
 
-VERSION = "0.10.4"
+VERSION = "0.11.0"
 STATIC = os.path.join(os.path.dirname(__file__), "static")
 WEB_USER, WEB_PASS = os.environ.get("WEB_USER", ""), os.environ.get("WEB_PASS", "")
 _stop = threading.Event()
 
 
 PACE = {"credit": 0.0, "next_scan": 0.0}     # Dauerbetrieb: angespartes Suchkontingent, nächstes Einlesen
+MISSED = {"night": False}                     # Nachtlauf fiel in eine Pause und wird nachgeholt
 
 
 def _mode(cfg):
@@ -36,7 +37,14 @@ def _plus_hour(hhmm):
 
 def _tick(last_day=""):
     """Ein Takt des Zeitplans (jede Minute): Papierkorb verstecken, Downloads nachverfolgen und im Dauerbetrieb
-    das Suchkontingent ansparen. Ist genug für einen Durchgang beisammen, wird gesucht."""
+    das Suchkontingent ansparen. Ist genug für einen Durchgang beisammen, wird gesucht. Ist das Netzlaufwerk überlastet,
+    ruht alles; ein dabei verpasster Nachtlauf wird nachgeholt."""
+    if watch.paused():
+        cfg = db.settings()
+        now = datetime.now()
+        if _mode(cfg) == "night" and cfg["run_at"] <= now.strftime("%H:%M") < _plus_hour(cfg["run_at"]) and last_day != now.strftime("%F"):
+            MISSED["night"] = True
+        return last_day
     try:
         bins.protect()
     except Exception as e:  # darf den Zeitplan nicht aufhalten
@@ -47,7 +55,9 @@ def _tick(last_day=""):
     rate = max(0, int(cfg.get("per_hour") or 0))
     if _mode(cfg) == "night":
         now = datetime.now()                       # einmal täglich ein voller Lauf, innerhalb einer Stunde nach der Startzeit
-        if cfg["run_at"] <= now.strftime("%H:%M") < _plus_hour(cfg["run_at"]) and last_day != now.strftime("%F"):
+        due = cfg["run_at"] <= now.strftime("%H:%M") < _plus_hour(cfg["run_at"]) and last_day != now.strftime("%F")
+        if due or MISSED["night"]:
+            MISSED["night"] = False
             engine.run()
             return now.strftime("%F")
     elif cfg["auto_enabled"] and rate and any(arr.enabled(s) for s in ("radarr", "sonarr")):
@@ -92,6 +102,7 @@ def _scheduler():
 async def lifespan(_app):
     db.init()
     threading.Thread(target=_scheduler, daemon=True).start()
+    threading.Thread(target=watch.loop, args=(_stop,), daemon=True).start()
     yield
     _stop.set()
 
@@ -154,7 +165,7 @@ def status():
             "eligible": lib["el"], "upgraded": up["n"], "grown": up["grown"],
             "recoded": rc["n"], "recode_grown": rc["grown"], "german_fixed": ge["n"],
             "foreign_titles": fo["n"], "foreign_files": fo["files"], "dry_run": cfg["dry_run"], "auto_enabled": cfg["auto_enabled"],
-            "mode": _mode(cfg), "pace": _pace(cfg),
+            "mode": _mode(cfg), "pace": _pace(cfg), "nas_pause": watch.info(),
             "configured": {s: arr.enabled(s) for s in ("radarr", "sonarr")}}
 
 
@@ -264,7 +275,7 @@ def run(background: BackgroundTasks, scan_only: bool = False):
 # Einstellungen, die an der Auswahl eines Releases nichts ändern
 NEUTRAL = {"radarr_url", "radarr_api_key", "sonarr_url", "sonarr_api_key", "dry_run", "auto_enabled", "run_at", "per_hour", "scan_every_h", "schedule", "bin_keep_days", "paused_give_up_min",
            "max_searches", "max_grabs", "max_active", "cooldown_days", "require_recycle_bin", "force_import",
-           "import_wait_min", "give_up_hours", "exclude_tag", "german_ep_per_run"}
+           "import_wait_min", "nas_guard", "give_up_hours", "exclude_tag", "german_ep_per_run"}
 
 
 @app.post("/api/stop")

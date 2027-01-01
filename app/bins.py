@@ -15,6 +15,7 @@ from . import db
 ROOT = "/bins"
 SLOTS = {"radarr": "RADARR_BIN", "sonarr": "SONARR_BIN", "extra": "EXTRA_BIN"}
 FILES = {".ignore": "", ".embyignore": "*\n"}
+PROBE = ".caliparr-probe"     # Messdatei der Überwachung, siehe watch.py
 MAX_AGE = 12 * 3600          # deutlich unter der kleinsten Aufbewahrungsfrist von Radarr/Sonarr (1 Tag)
 _last = {}                   # je Ordner der zuletzt gemeldete Zustand, damit das Protokoll nicht jede Minute wächst
 
@@ -69,7 +70,7 @@ def _walk(folder):
     """Alle Dateien im Papierkorb außer den Emby-Markern in der obersten Ebene; Verknüpfungen werden nicht verfolgt."""
     for root, dirs, files in os.walk(folder, followlinks=False):
         for name in files:
-            if root == folder and name in FILES:
+            if root == folder and (name in FILES or name == PROBE):
                 continue
             path = os.path.join(root, name)
             try:

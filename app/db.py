@@ -39,6 +39,7 @@ DEFAULTS = {
     "require_recycle_bin": True,
     "force_import": True,           # blockierten Import per manuellem Import durchsetzen
     "import_wait_min": 15,
+    "nas_guard": True,              # pausieren, solange das Netzlaufwerk überlastet ist (siehe watch.py)
     "give_up_hours": 72,
     "paused_give_up_min": 180,      # so lange im Download-Client angehalten: entfernen und sperren (0 = nie)
     "floors": DEFAULT_FLOORS,

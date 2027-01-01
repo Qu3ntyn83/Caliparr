@@ -114,6 +114,7 @@ Die Mindestbitrate ist der eigentliche Qualitätsregler. „Gleiche Qualitätsst
 - **Abklingzeit:** Nach „kein Treffer“ wird derselbe Titel 30 Tage nicht erneut gesucht. Ersetzte Titel werden nie wieder angefasst.
 - **Ausschluss:** Tag `no-shrink` in Radarr/Sonarr oder Knopf „Ausschließen“.
 - **Blockierter Import:** Verweigert Radarr/Sonarr den Import, weil die neue Datei kein Upgrade ist, setzt Caliparr ihn nach 15 Minuten per manuellem Import durch. Abschaltbar.
+- **Überlastetes Netzlaufwerk:** Antwortet die NAS nicht oder nur sehr langsam, etwa bei einer RAID-Bereinigung, sucht, lädt und importiert Caliparr nichts. Läuft sie 15 Minuten stabil, geht es von selbst weiter. Gemessen wird mit einer kleinen Testdatei (`.caliparr-probe`) in den über `RADARR_BIN`, `SONARR_BIN` oder `EXTRA_BIN` eingebundenen Ordnern; ohne sie greift die Pause nicht. Bereits übergebene Downloads laufen im Download-Client weiter. Abschaltbar.
 
 ## Zusatzfunktionen
 

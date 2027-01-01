@@ -6,7 +6,7 @@ import time
 from collections import Counter
 from datetime import datetime
 
-from . import arr, db, rules
+from . import arr, db, rules, watch
 
 LOCK = threading.Lock()
 STATUS = {"running": False, "step": "", "last_run": 0, "last_result": ""}
@@ -293,6 +293,8 @@ KINDS = {"upgrade": "Aufwerten", "recode": "AV1 ersetzen", "german": "Deutsch na
 def grab(item, cfg, ctx=None, release=None):
     """Lädt den Vorschlag. Ohne frischen Suchtreffer wird neu gesucht, weil Sonarr/Radarr Suchergebnisse nur kurz vorhalten."""
     system = item["system"]
+    if watch.paused():
+        raise arr.ArrError(f"Pause: {watch.STATE['why']}. Geladen wird erst wieder, wenn es stabil läuft.")
     if cfg["require_recycle_bin"] and not arr.recycle_bin(system):
         raise arr.ArrError(f"{system.capitalize()}: kein Papierkorb konfiguriert (Einstellungen → Medienverwaltung). "
                            "Ohne Rückweg lädt Caliparr nichts.")
@@ -708,6 +710,8 @@ def track(item, cfg, queue):
 
 
 def track_all(cfg):
+    if watch.paused():
+        return                                  # keine Importe anstoßen, keine Versuche verbrauchen
     for system in ("radarr", "sonarr"):
         pending = db.items("system=? AND state='geladen'", (system,))
         tidy = cfg["force_import"] and int(time.time() // 60) % 10 == 0       # Reste nur alle zehn Minuten suchen
@@ -765,6 +769,8 @@ def run(scan_only=False, budget=None, rescan=True, quiet=False):
         systems = [s for s in ("radarr", "sonarr") if arr.enabled(s)]
         if not systems:
             raise arr.ArrError("Weder Radarr noch Sonarr eingerichtet")
+        if watch.paused() and not scan_only:
+            raise arr.ArrError(f"Pause, {watch.STATE['why']}")
         if rescan:
             for s in systems:
                 if STOP.is_set():

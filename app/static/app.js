@@ -43,14 +43,18 @@ async function loadStatus() {
   for (const b of $("#modes").children) b.setAttribute("aria-checked", b.dataset.mode === s.mode);
   $("#modeInfo").textContent = MODES[s.mode][1];
   $("#btnScan").disabled = s.running;
-  $("#btnRun").disabled = !!s.stopping;
+  const np = s.nas_pause;
+  $("#btnRun").disabled = !!s.stopping || (!!np && !s.running);
   $("#btnRun").textContent = s.stopping ? "Stoppt …" : s.running ? "Stoppen" : s.mode === "manual" ? "Jetzt suchen" : "Zusätzlich jetzt suchen";
   $("#btnRun").classList.toggle("stop", !!s.running);
   $("#btnRun").classList.toggle("primary", s.running || s.mode === "manual");     // im Selbstlauf ist der Knopf nur eine Zugabe
   const last = s.last_run ? `Letzter Lauf ${new Date(s.last_run * 1000).toLocaleString("de-DE", { dateStyle: "short", timeStyle: "short" })}: ${s.last_result}` : "";
   const p = s.pace, next = s.mode === "manual" ? "Kein Zeitplan." : s.mode === "night" ? `Täglich ${p.run_at} Uhr.` : !p.per_hour ? "Dauerbetrieb aus (0 Titel je Stunde)."
     : `${p.per_hour} Titel je Stunde, ` + (p.full ? "wartet auf freie Download-Plätze." : p.next_min ? `nächster Durchgang in etwa ${p.next_min} min.` : "nächster Durchgang gleich.");
-  $("#runInfo").textContent = s.running ? s.step : !(s.configured.radarr || s.configured.sonarr)
+  $("#runInfo").classList.toggle("bad", !!np);
+  $("#runInfo").textContent = np ? `Pause seit ${new Date(np.since * 1000).toLocaleString("de-DE", { dateStyle: "short", timeStyle: "short" })}: ${np.why}. `
+      + (np.left_min ? `Läuft wieder, weiter in etwa ${np.left_min} min, wenn es so bleibt.` : "Geht von selbst weiter, sobald es wieder stabil läuft.")
+    : s.running ? s.step : !(s.configured.radarr || s.configured.sonarr)
     ? "Zuerst unter Einstellungen Radarr oder Sonarr eintragen."
     : `Sucht gerade nicht${c.geladen ? `, ${c.geladen} ${c.geladen === 1 ? "Download" : "Downloads"} unterwegs` : ""}. ${next} ${last}`;
   $("#ver").textContent = "Caliparr " + s.version;
