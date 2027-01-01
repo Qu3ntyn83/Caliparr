@@ -429,7 +429,13 @@ def _force_import(item, download_id):
     return len(files)
 
 
-IMPORT_TRIES, IMPORT_RETRY_SEC, IMPORT_KEEP_SEC = 4, 1800, 86400
+IMPORT_TRIES, IMPORT_RETRY_SEC, IMPORT_KEEP_SEC = 6, 1800, 86400
+
+
+def _retry_wait(n):
+    """Wartezeit nach dem n-ten Versuch: 0,5 / 1 / 2 / 4 / 8 / 16 Stunden, zusammen gut 31. Das übersteht auch eine
+    RAID-Bereinigung, während der das Netzlaufwerk stundenlang hängt."""
+    return IMPORT_RETRY_SEC * 2 ** max(n - 1, 0)
 
 
 def _is_blocked(q):
@@ -461,18 +467,18 @@ def _work_imports(item, blocked, mine):
     groups = _by_download(blocked)
     for did, q in groups.items():
         t = tries.setdefault(did, {"n": 0, "ts": 0, "err": ""})
-        if t["n"] >= IMPORT_TRIES or now - t["ts"] < IMPORT_RETRY_SEC:
+        if t["n"] >= IMPORT_TRIES or now - t["ts"] < _retry_wait(t["n"]):
             continue
         t["n"], t["ts"] = t["n"] + 1, now
         try:
             if not _force_import(item, q.get("downloadId")):
                 _drop_rest(system, item["title"], [q], "Alles in diesem Download ist schon ersetzt, aus der Warteschlange entfernt")
         except ImportBlocked as e:
-            t.update(n=IMPORT_TRIES, ts=0, err=str(e))
+            t.update(n=IMPORT_TRIES, ts=0, err=str(e), content=True)
         except arr.ArrError as e:
             t["err"] = str(e)
             db.log("warn", system, item["title"], f"Importversuch {t['n']} von {IMPORT_TRIES}: {e}")
-    gone = [t for d, t in tries.items() if d in groups and t["n"] >= IMPORT_TRIES and now - t["ts"] >= IMPORT_RETRY_SEC]
+    gone = [t for d, t in tries.items() if d in groups and t["n"] >= IMPORT_TRIES and now - t["ts"] >= _retry_wait(t["n"])]
     for t in gone:
         t.setdefault("end", now)
     db.update_item(item["id"], imports=json.dumps(tries))
@@ -529,7 +535,7 @@ def sweep(system, queue):
             db.log("info", system, it["title"], f"Liegengebliebener Import wird nachgeholt: {q.get('title')}")
         elif not old & current:
             _drop_rest(system, it["title"], [q], f"Rest eines fertigen Downloads entfernt: {q.get('title')}")
-        elif now - t.get("end", now) >= IMPORT_KEEP_SEC:
+        elif t.get("content") and now - t.get("end", now) >= IMPORT_KEEP_SEC:     # technische Fehler: liegen lassen
             _drop_rest(system, it["title"], [q], f"Nicht importierbarer Download nach einem Tag entfernt und gesperrt: {q.get('title')}", block=True)
 
 

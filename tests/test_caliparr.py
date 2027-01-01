@@ -880,6 +880,13 @@ def test_import_is_retried_and_gives_up(fresh):
     later()
     engine.track_all(db.settings())
     assert by_title()["Dark – Staffel 1"]["state"] == "fehler"
+    t = json.loads(db.item(it["id"])["imports"])        # technischer Fehler: auch nach Tagen nicht löschen
+    for v in t.values():
+        v["end"] = 1
+    db.update_item(it["id"], imports=json.dumps(t))
+    engine.sweep("sonarr", list(q))
+    assert not [c for c in mock_arr.S["commands"] if c["name"] == "QueueDelete"]
+    assert sum(engine._retry_wait(n) for n in range(1, engine.IMPORT_TRIES + 1)) > 30 * 3600
 
 
 def test_running_import_is_left_alone(fresh):

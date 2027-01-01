@@ -6,6 +6,11 @@
 - GitHub Actions: Tests bei jedem Push, Image für amd64 und arm64
 - Hinweise zu Sicherheit und Mitarbeit, Vorlagen für Issues
 
+## 0.10.4 (1.1.2027)
+
+- Importe werden bis zu sechsmal mit wachsendem Abstand über gut 31 Stunden versucht, damit ein zeitweise hängendes Netzlaufwerk (etwa bei einer RAID-Bereinigung) sie nicht scheitern lässt
+- Gelöscht und gesperrt werden nur Downloads, die inhaltlich nicht importierbar sind, nicht solche mit technischen Fehlern
+
 ## 0.10.3 (1.1.2027)
 
 - Behoben: Lud Caliparr für eine Staffel mehrere Folgen einzeln, wurde nur der erste blockierte Import durchgesetzt, die übrigen hingen dauerhaft in Sonarr
