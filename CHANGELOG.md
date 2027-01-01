@@ -6,6 +6,13 @@
 - GitHub Actions: Tests bei jedem Push, Image für amd64 und arm64
 - Hinweise zu Sicherheit und Mitarbeit, Vorlagen für Issues
 
+## 0.10.3 (1.1.2027)
+
+- Behoben: Lud Caliparr für eine Staffel mehrere Folgen einzeln, wurde nur der erste blockierte Import durchgesetzt, die übrigen hingen dauerhaft in Sonarr
+- Importe werden jetzt je Download durchgesetzt und bis zu viermal wiederholt, etwa wenn Sonarr gerade neu startet
+- Eigene Downloads, die nach Abschluss oder Fehler in der Warteschlange hängen, werden nachgeholt oder entfernt
+- Ersetzt werden nur Folgen, die noch die alte Datei haben
+
 ## 0.10.2 (30.12.2026)
 
 - Behoben: DVD-Abbilder (DVD-R, `.iso`, `.img`) galten als Remux und konnten normale Videodateien ersetzen

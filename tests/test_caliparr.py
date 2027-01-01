@@ -826,3 +826,100 @@ def test_old_database_is_adopted(tmp_path, monkeypatch):
     assert not (dst / "shrinkarr.db").exists()
     assert sqlite3.connect(dst / "caliparr.db").execute("SELECT x FROM t").fetchone() == (42,)
     db._adopt_old_db()                               # zweiter Aufruf ändert nichts
+
+
+def _two_downloads():
+    """Staffel 1 mit zwei einzeln geladenen Folgen, deren Import Sonarr beide blockiert."""
+    s1 = [f for f in mock_arr.S["epfiles"] if f["seasonNumber"] == 1]
+    _english(s1[7:9])
+    mock_arr.S["episode_rel"] = {1008: [_ep_rel(8)], 1009: [_ep_rel(9)]}
+    db.save_settings({"radarr_url": "", "german_enabled": True, "dry_run": False})
+    engine.run()
+    q = mock_arr.S["queue"]["sonarr"]
+    assert len(q) == 2
+    for r in q:
+        r.update(trackedDownloadState="importBlocked", trackedDownloadStatus="warning")
+    return by_title()["Dark – Staffel 1"], q
+
+
+def _imports():
+    return [c for c in mock_arr.S["commands"] if c["name"] == "ManualImport"]
+
+
+def test_every_download_of_a_season_is_imported(fresh):
+    """Zwei blockierte Downloads je Staffel: beide durchsetzen, auch wenn die Staffel aus 0.10.2 schon forced=1 trägt."""
+    it, q = _two_downloads()
+    db.update_item(it["id"], forced=1, blocked_ts=1)
+    engine.track_all(db.settings())
+    assert len(_imports()) == 2 and not q
+    engine.track_all(db.settings())
+    dark = by_title()["Dark – Staffel 1"]
+    assert dark["state"] == "importiert" and dark["foreign_n"] == 0
+
+
+def test_import_is_retried_and_gives_up(fresh):
+    it, q = _two_downloads()
+    db.update_item(it["id"], blocked_ts=1)
+    mock_arr.S["manual_down"] = True                    # Sonarr startet gerade neu
+    engine.track_all(db.settings())
+    assert by_title()["Dark – Staffel 1"]["state"] == "geladen" and not _imports()
+    mock_arr.S.pop("manual_down")
+    engine.track_all(db.settings())
+    assert not _imports()                               # erst nach der Wartezeit erneut
+
+    def later():
+        t = json.loads(db.item(it["id"])["imports"])
+        for v in t.values():
+            v["ts"] = 1
+        db.update_item(it["id"], imports=json.dumps(t))
+    mock_arr.S["import_lost"] = True
+    for n in range(engine.IMPORT_TRIES):
+        later()
+        engine.track_all(db.settings())
+    assert len(_imports()) == 2 * (engine.IMPORT_TRIES - 1)
+    later()
+    engine.track_all(db.settings())
+    assert by_title()["Dark – Staffel 1"]["state"] == "fehler"
+
+
+def test_running_import_is_left_alone(fresh):
+    it, q = _two_downloads()
+    db.update_item(it["id"], blocked_ts=1)
+    mock_arr.S["busy"] = True
+    engine.track_all(db.settings())
+    engine.sweep("sonarr", q)
+    assert not mock_arr.S["commands"]
+
+
+def test_sweep_picks_up_own_leftovers_only(fresh):
+    it, q = _two_downloads()
+    db.update_item(it["id"], state="fehler")
+    foreign = {**q[0], "id": 77, "downloadId": "FREMD", "title": "Dark.S01E01.Selbst.Geladen"}
+    engine.sweep("sonarr", [foreign])
+    assert by_title()["Dark – Staffel 1"]["state"] == "fehler" and not mock_arr.S["commands"]
+    db.update_item(it["id"], grabbed="", grab_ts=0)     # nie geladen, nur vorgeschlagen
+    engine.sweep("sonarr", q)
+    assert by_title()["Dark – Staffel 1"]["state"] == "fehler" and not mock_arr.S["commands"]
+    db.update_item(it["id"], grab_ts=5)                 # vor 0.10.3 geladen: Herkunft aus dem Protokoll
+    engine.sweep("sonarr", q)
+    assert by_title()["Dark – Staffel 1"]["state"] == "geladen"
+    engine.track_all(db.settings())
+    engine.track_all(db.settings())
+    assert len(_imports()) == 2 and by_title()["Dark – Staffel 1"]["state"] == "importiert"
+
+
+def test_unmappable_download_is_removed_after_a_day(fresh):
+    it, q = _two_downloads()
+    db.update_item(it["id"], blocked_ts=1)
+    mock_arr.S["unmapped"] = True
+    engine.track_all(db.settings())
+    assert by_title()["Dark – Staffel 1"]["state"] == "fehler" and not _imports()
+    engine.sweep("sonarr", q)
+    assert not mock_arr.S["commands"] and by_title()["Dark – Staffel 1"]["state"] == "fehler"
+    t = json.loads(db.item(it["id"])["imports"])
+    for v in t.values():
+        v["end"] = 1
+    db.update_item(it["id"], imports=json.dumps(t))
+    engine.sweep("sonarr", list(q))
+    cmds = mock_arr.S["commands"]
+    assert [c["name"] for c in cmds] == ["QueueDelete"] * 2 and {c["blocklist"] for c in cmds} == {"true"}

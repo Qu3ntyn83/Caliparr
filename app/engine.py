@@ -305,6 +305,7 @@ def grab(item, cfg, ctx=None, release=None):
         arr.grab(system, rel)
     new = json.loads(db.item(item["id"])["cand"])["size"]
     db.update_item(item["id"], state="geladen", grab_ts=time.time(), blocked_ts=0, forced=0, paused_ts=0,
+                   imports="", grabbed=json.dumps([r.get("title", "") for r in releases]),
                    old_size=ctx["cur_size"], old_files=json.dumps(ctx["files"]), new_size=0, saved=0,
                    note="an den Download-Client übergeben")
     db.log("info", system, item["title"],
@@ -375,10 +376,23 @@ def _finish(item, files, cfg):
            f"{note} – {abs(saved) / GB:.1f} GB {'gespart' if saved > 0 else 'mehr'}")
 
 
+class ImportBlocked(arr.ArrError):
+    """Der Import geht aus inhaltlichen Gründen nicht, ein weiterer Versuch ändert daran nichts."""
+
+
+def _episode_files(item):
+    """Folge -> Datei, die Sonarr dort jetzt führt (0 = keine)."""
+    sid, season = (int(x) for x in item["ref"].split(":"))
+    return {e["id"]: e.get("episodeFileId") or 0 for e in arr.get("sonarr", "/episode", seriesId=sid, seasonNumber=season) or []}
+
+
 def _force_import(item, download_id):
+    """Setzt den Import eines Downloads durch. Liefert die Zahl der übergebenen Dateien; 0 = alles darin ist schon ersetzt."""
     system = item["system"]
-    found = arr.get(system, "/manualimport", downloadId=download_id, filterExistingFiles="false") or []
-    files, skipped = [], 0
+    found = arr.call(system, "GET", "/manualimport", timeout=180, downloadId=download_id, filterExistingFiles="false") or []
+    files, skipped, done = [], 0, 0
+    old = set(json.loads(item["old_files"] or "[]"))
+    now_files = _episode_files(item) if system == "sonarr" else {}
     for f in found:
         other = rules.blocking_rejections({"rejections": [r.get("reason", "") if isinstance(r, dict) else r
                                                            for r in f.get("rejections") or []]})
@@ -394,17 +408,129 @@ def _force_import(item, download_id):
                 continue
             entry["seriesId"] = sid
             entry["episodeIds"] = [e["id"] for e in f["episodes"]]
+            # nur Folgen ersetzen, die noch die alte Datei haben (oder keine): Der Rest ist fertig oder war nicht gemeint
+            held = [now_files.get(e, 0) for e in entry["episodeIds"]]
+            if old and any(held) and not any(h in old for h in held):
+                done += 1
+                continue
         if other and all("sample" in r.lower() or "already imported" in r.lower() for r in other):
             skipped += 1                # Sample oder schon importierte Datei: auslassen, den Rest importieren
             continue
         if other:
-            raise arr.ArrError("Import blockiert: " + other[0])
+            raise ImportBlocked("Import blockiert: " + other[0])
         files.append(entry)
     if not files:
-        raise arr.ArrError("Import blockiert, keine zuordenbaren Dateien")
+        if done:
+            return 0
+        raise ImportBlocked("Import blockiert, keine zuordenbaren Dateien")
     arr.call(system, "POST", "/command", body={"name": "ManualImport", "files": files, "importMode": "auto"})
     db.update_item(item["id"], forced=1, note="Import erzwungen, warte auf Abschluss")
     db.log("info", system, item["title"], f"Blockierten Import durchgesetzt ({len(files)} Datei(en))" + (f", {skipped} Sample oder schon importierte übergangen" if skipped else ""))
+    return len(files)
+
+
+IMPORT_TRIES, IMPORT_RETRY_SEC, IMPORT_KEEP_SEC = 4, 1800, 86400
+
+
+def _is_blocked(q):
+    return (str(q.get("trackedDownloadState", "")).lower() in ("importblocked", "importpending")
+            and str(q.get("trackedDownloadStatus", "")).lower() != "ok")
+
+
+def _by_download(recs):
+    """Sonarr führt ein Staffelpaket je Folge: auf einen Eintrag je Download zusammenfassen."""
+    return {q.get("downloadId") or str(q["id"]): q for q in recs}
+
+
+def _drop_rest(system, title, recs, why, block=False):
+    """Übrig gebliebenen Download aus der Warteschlange nehmen. Torrents bleiben im Client (Seeding)."""
+    for q in _by_download(recs).values():
+        try:
+            arr.call(system, "DELETE", f"/queue/{q['id']}", blocklist="true" if block else "false",
+                     removeFromClient="false" if str(q.get("protocol", "")).lower() == "torrent" else "true")
+        except arr.ArrError as e:
+            db.log("warn", system, title, f"Rest des Downloads nicht aus der Warteschlange entfernt: {e}")
+    db.log("info", system, title, why)
+
+
+def _work_imports(item, blocked, mine):
+    """Blockierte Importe durchsetzen, jeden Download für sich und mit Wiederholung (Sonarr kann gerade neu starten oder das
+    Netzlaufwerk fehlen). Aufgegeben wird ein Titel erst, wenn nichts anderes mehr unterwegs ist."""
+    system, now = item["system"], time.time()
+    tries = json.loads(item["imports"] or "{}")
+    groups = _by_download(blocked)
+    for did, q in groups.items():
+        t = tries.setdefault(did, {"n": 0, "ts": 0, "err": ""})
+        if t["n"] >= IMPORT_TRIES or now - t["ts"] < IMPORT_RETRY_SEC:
+            continue
+        t["n"], t["ts"] = t["n"] + 1, now
+        try:
+            if not _force_import(item, q.get("downloadId")):
+                _drop_rest(system, item["title"], [q], "Alles in diesem Download ist schon ersetzt, aus der Warteschlange entfernt")
+        except ImportBlocked as e:
+            t.update(n=IMPORT_TRIES, ts=0, err=str(e))
+        except arr.ArrError as e:
+            t["err"] = str(e)
+            db.log("warn", system, item["title"], f"Importversuch {t['n']} von {IMPORT_TRIES}: {e}")
+    gone = [t for d, t in tries.items() if d in groups and t["n"] >= IMPORT_TRIES and now - t["ts"] >= IMPORT_RETRY_SEC]
+    for t in gone:
+        t.setdefault("end", now)
+    db.update_item(item["id"], imports=json.dumps(tries))
+    if len(gone) == len(groups) and len(blocked) == len(mine):
+        msg = next((t["err"] for t in gone if t["err"]), f"Import nach {IMPORT_TRIES} Versuchen nicht abgeschlossen")
+        db.update_item(item["id"], state="fehler", note=msg[:300], last_search=now)
+        db.log("warn", system, item["title"], msg)
+
+
+def _ours(item, title):
+    """Hat Caliparr dieses Release selbst geladen? Ein bloßer Vorschlag zählt nicht."""
+    def norm(s):
+        return re.sub(r"[\s._-]+", ".", s or "").lower()
+    if not title or not item["grab_ts"]:
+        return False
+    if norm(title) in {norm(n) for n in json.loads(item["grabbed"] or "[]")}:
+        return True
+    # vor 0.10.3 geladen: steht nur im Protokoll ("Verkleinern: <Release> (… GB statt … GB)")
+    return any(norm(": " + title) in norm(r["msg"]) for r in db.conn().execute(
+        "SELECT msg FROM events WHERE system=? AND title=? AND msg LIKE '% GB statt %'", (item["system"], item["title"])))
+
+
+def _importing(system):
+    """Läuft oder wartet gerade ein Import? Sonarr löscht erst die alte Datei und kopiert dann: nicht dazwischenfunken."""
+    return any(c.get("name") == "ManualImport" and str(c.get("status", "")).lower() in ("queued", "started")
+               for c in arr.get(system, "/command") or [])
+
+
+def sweep(system, queue):
+    """Eigene Downloads, die nach Abschluss oder Fehler ihres Titels in der Warteschlange hängen: nachholen oder entfernen.
+    Downloads, die Caliparr nicht selbst geladen hat, bleiben unberührt."""
+    now = time.time()
+    key = (lambda q: str(q.get("movieId"))) if system == "radarr" else (lambda q: f"{q.get('seriesId')}:{q.get('seasonNumber')}")
+    stuck = _by_download([q for q in queue if _is_blocked(q)])
+    if not stuck or _importing(system):
+        return
+    for did, q in stuck.items():
+        row = db.items("system=? AND ref=?", (system, key(q)))
+        if not row or row[0]["state"] == "geladen" or not _ours(row[0], q.get("title")):
+            continue
+        it = row[0]
+        t = json.loads(it["imports"] or "{}").get(did) or {}
+        old = set(json.loads(it["old_files"] or "[]"))
+        if not old:
+            continue
+        if system == "radarr":
+            f = (arr.get("radarr", f"/movie/{it['ref']}") or {}).get("movieFile") or {}
+            current = {f.get("id")}
+        else:
+            current = {f["id"] for f in _season_files(it)[2]}
+        if old & current and t.get("n", 0) < IMPORT_TRIES:
+            db.update_item(it["id"], state="geladen", grab_ts=it["grab_ts"] or now, blocked_ts=1, forced=0,
+                           note="Liegengebliebener Import wird nachgeholt")
+            db.log("info", system, it["title"], f"Liegengebliebener Import wird nachgeholt: {q.get('title')}")
+        elif not old & current:
+            _drop_rest(system, it["title"], [q], f"Rest eines fertigen Downloads entfernt: {q.get('title')}")
+        elif now - t.get("end", now) >= IMPORT_KEEP_SEC:
+            _drop_rest(system, it["title"], [q], f"Nicht importierbarer Download nach einem Tag entfernt und gesperrt: {q.get('title')}", block=True)
 
 
 def _queue_msg(rec):
@@ -511,18 +637,13 @@ def track(item, cfg, queue):
         msg = failed[0].get("errorMessage") or "Download fehlgeschlagen"
         db.update_item(item["id"], state="fehler", note=msg, last_search=now)
         return db.log("warn", system, item["title"], msg)
-    blocked = [q for q in mine if str(q.get("trackedDownloadState", "")).lower() in ("importblocked", "importpending")
-               and str(q.get("trackedDownloadStatus", "")).lower() != "ok"]
+    blocked = [q for q in mine if _is_blocked(q)]
+    if blocked and item["blocked_ts"] and _importing(system):
+        return None
     if replaced and blocked and len(blocked) == len(mine):
         # alles ersetzt (von Caliparr erzwungen oder von Sonarr/Radarr selbst importiert); in der Warteschlange hängt nur
         # noch der Rest des Downloads (Samples, "already imported"): aufräumen, abschließen. Torrents bleiben im Client (Seeding).
-        for q in mine:
-            try:
-                arr.call(system, "DELETE", f"/queue/{q['id']}", blocklist="false",
-                         removeFromClient="false" if str(q.get("protocol", "")).lower() == "torrent" else "true")
-            except arr.ArrError as e:
-                db.log("warn", system, item["title"], f"Rest des Downloads nicht aus der Warteschlange entfernt: {e}")
-        db.log("info", system, item["title"], "Rest des Downloads aus der Warteschlange entfernt")
+        _drop_rest(system, item["title"], mine, "Rest des Downloads aus der Warteschlange entfernt")
         return _finish(item, files, cfg)
     if blocked:
         why = _queue_msg(blocked[0])
@@ -531,12 +652,8 @@ def track(item, cfg, queue):
             return db.update_item(item["id"], blocked_ts=now, note="Import wartet in der Warteschlange" + why)
         if item["forced"] and why and why not in (item["note"] or ""):
             db.update_item(item["id"], note="Import erzwungen, warte auf Abschluss" + why)
-        if cfg["force_import"] and not item["forced"] and now - item["blocked_ts"] > cfg["import_wait_min"] * 60:
-            try:
-                _force_import(item, blocked[0].get("downloadId"))
-            except arr.ArrError as e:
-                db.update_item(item["id"], state="fehler", note=str(e), last_search=now)
-                db.log("warn", system, item["title"], str(e))
+        if cfg["force_import"] and now - item["blocked_ts"] > cfg["import_wait_min"] * 60:
+            _work_imports(item, blocked, mine)
         return None
     if mine:
         paused = [q for q in mine if str(q.get("status", "")).lower() == "paused"]
@@ -587,12 +704,15 @@ def track(item, cfg, queue):
 def track_all(cfg):
     for system in ("radarr", "sonarr"):
         pending = db.items("system=? AND state='geladen'", (system,))
-        if not pending or not arr.enabled(system):
+        tidy = cfg["force_import"] and int(time.time() // 60) % 10 == 0       # Reste nur alle zehn Minuten suchen
+        if not (pending or tidy) or not arr.enabled(system):
             continue
         try:
             queue = arr.queue(system)
             for it in pending:
                 track(it, cfg, queue)
+            if tidy:
+                sweep(system, queue)
         except arr.ArrError as e:
             db.log("warn", system, "", f"Nachverfolgung: {e}")
 

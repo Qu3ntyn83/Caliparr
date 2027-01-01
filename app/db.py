@@ -115,6 +115,9 @@ def init():
         c.execute("ALTER TABLE items ADD COLUMN foreign_n INTEGER DEFAULT 0")
     if "paused_ts" not in cols:
         c.execute("ALTER TABLE items ADD COLUMN paused_ts REAL DEFAULT 0")
+    if "imports" not in cols:           # ab 0.10.3: geladene Releases und Importversuche je Download
+        c.execute("ALTER TABLE items ADD COLUMN imports TEXT DEFAULT ''")
+        c.execute("ALTER TABLE items ADD COLUMN grabbed TEXT DEFAULT ''")
 
 
 def get(key):

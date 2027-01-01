@@ -245,6 +245,13 @@ def queue_delete(system: str, qid: int, removeFromClient: str = "false", blockli
 @app.get("/{system}/api/v3/manualimport")
 def manualimport(system: str, downloadId: str):
     rec = next(r for r in S["queue"][system] if r["downloadId"] == downloadId)
+    if S.get("manual_down"):
+        raise HTTPException(503, "startet neu")
+    if system == "sonarr":
+        eps = [{"id": rec["episodeId"]}] if rec.get("episodeId") else \
+            [{"id": 1000 + f["_ep"]} for f in S["epfiles"] if f["seasonNumber"] == rec["seasonNumber"]]
+        return [{"path": f"/downloads/{rec['title']}/{e['id']}.mkv", "series": {"id": 10}, "episodes": [] if S.get("unmapped") else [e],
+                 "quality": WEBDL, "languages": [DE], "rejections": [{"reason": "Not an upgrade for existing episode file(s)"}]} for e in eps]
     return [{"path": "/downloads/" + rec["title"] + ".mkv", "movie": {"id": rec["movieId"]},
              "quality": BLURAY, "languages": [DE], "releaseGroup": "GRP",
              "rejections": [{"reason": "Not an upgrade for existing movie file", "type": "permanent"}]}] + ([
@@ -253,14 +260,20 @@ def manualimport(system: str, downloadId: str):
             if S.get("with_sample") else [])
 
 
+@app.get("/{system}/api/v3/command")
+def commands(system: str):
+    return [{"name": "ManualImport", "status": "started"}] if S.get("busy") else []
+
+
 @app.post("/{system}/api/v3/command")
 async def command(system: str, request: Request):
     body = await request.json()
     S["commands"].append(body)
     if body["name"] == "ManualImport":
         for f in body["files"]:
-            rec = next(r for r in S["queue"][system] if r["downloadId"] == f["downloadId"])
-            _import(system, rec)
+            rec = next((r for r in S["queue"][system] if r["downloadId"] == f["downloadId"]), None)
+            if rec and not S.get("import_lost"):
+                _import(system, rec)
     return {"id": 1}
 
 
