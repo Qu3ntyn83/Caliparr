@@ -965,3 +965,37 @@ def test_backlog_matches_candidates(fresh):
     db.conn().execute("UPDATE items SET state='kein_treffer', last_search=?", (time.time() - 86400,))
     b = engine.backlog(cfg)
     assert b["open"] == 0 == len(engine.candidates(cfg, 1000)) and b["waiting"] and abs(b["next"] - time.time() - 29 * 86400) < 60
+
+
+def test_upgrade_falls_back_to_lower_resolution():
+    def pick(have, rels, choose=rules.choose_upgrade, **kw):
+        cfg = dict(CFG, upgrade_enabled=True, upgrade_target="2160", upgrade_max_gb=40, **kw)
+        best, why = choose(rels, dict(CTX, resolution=have, source="dvd", cur_size=2 * GB, langs=["German"]), cfg)
+        return best and best["title"], why
+    hd = r("F.German.1080p.BluRay.x265-G", 9)
+    sd = r("F.German.720p.BluRay.x265-G", 1.8, qid=6, res=720)            # unter upgrade_min_gb, über der Mindestbitrate
+    dvd = r("F.German.DVDRip.x264-G", 1.5, qid=2, res=480, source="dvd")
+    assert pick(480, [dvd, sd, hd])[0] == hd["title"]                     # 2160 fehlt: 1080 vor 720
+    assert pick(480, [dvd, sd])[0] == sd["title"]
+    assert pick(720, [dvd, sd])[0] is None                                # nie gleich oder kleiner als vorhanden
+    best, why = pick(480, [dvd, sd, hd], upgrade_fallback=False)
+    assert best is None and len(why) == 3                                 # Schalter aus; jedes Release nur einmal begründet
+    assert pick(480, [dvd, hd], rules.choose_german)[0] == hd["title"]    # Deutsch nachziehen: Ziel zuerst
+    assert pick(480, [dvd], rules.choose_german)[0] == dvd["title"]       # dann die vorhandene
+    off = dict(CFG, upgrade_enabled=False)
+    assert rules.choose_german([hd], dict(CTX, resolution=480, source="dvd", langs=[]), off)[0] is None
+
+
+def test_switching_upgrade_on_searches_known_titles_again(fresh):
+    from fastapi.testclient import TestClient
+    from app import main
+    db.save_settings({"min_size_gb": 0.5})
+    engine.run(scan_only=True)
+    db.conn().execute("UPDATE items SET state='kein_treffer', last_search=?", (time.time(),))
+    with TestClient(main.app) as c:
+        main.PACE["next_scan"] = 9e9
+        assert c.put("/api/settings", json={"upgrade_enabled": True}).json()["upgrade_fallback"] is True
+        assert main.PACE["next_scan"] == 0
+    engine.run(scan_only=True)
+    assert by_title()["Alt (1999)"]["state"] == "neu" and by_title()["Dune (2021)"]["state"] == "kein_treffer"
+    main.PACE.update(credit=0.0, next_scan=0.0)

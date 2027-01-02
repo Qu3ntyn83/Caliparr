@@ -62,6 +62,9 @@ def _classify(size, runtime, resolution, tagged, cfg, complete=True, codec="", f
 def _store_scan(system, ref, title, size, q, resolution, codec, runtime, tagged, cfg, complete=True, episodes=1,
                 langs=None, foreign=0):
     kind, reason = _classify(size, runtime, resolution, tagged, cfg, complete, codec, foreign, system)
+    # andere Art (z. B. Aufwerten eingeschaltet): nach anderen Regeln suchen, nicht erst nach der Abklingzeit
+    db.conn().execute("UPDATE items SET state='neu', last_search=0, note='', rejected='' WHERE system=? AND ref=? "
+                      "AND state='kein_treffer' AND kind<>?", (system, ref, kind))
     db.upsert_item(system, ref, title=title, cur_size=size, quality=q.get("name", ""), quality_id=q.get("id"),
                    resolution=resolution, codec=codec, runtime_sec=runtime, source=q.get("source") or "",
                    floor_size=rules.lowest_floor_bytes(runtime, resolution or 1080, cfg["floors"], cfg["allow_av1"]) if runtime else 0,
@@ -361,7 +364,8 @@ def _finish(item, files, cfg):
     q = rules.quality_of(files[0])
     resolution = _resolution(q["resolution"], mi.get("resolution")) or item["resolution"]
     if kind == "upgrade":
-        if int(rules.res_bucket(resolution)) < int(cfg["upgrade_target"]):
+        got = re.search(r"(2160|1080|720)p", str((json.loads(item["cand"] or "{}") or {}).get("quality")))
+        if int(rules.res_bucket(resolution)) < min(int(cfg["upgrade_target"]), int(got[1]) if got else 9999):
             problems.append("Zielauflösung nicht erreicht")
     elif kind == "recode":
         if rules.codec_of(mi.get("videoCodec")) == "av1":

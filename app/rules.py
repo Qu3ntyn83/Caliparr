@@ -354,14 +354,43 @@ def _range(ctx, cfg, prefix):
     return n, key
 
 
+def target_steps(ctx, cfg, own=False):
+    """Auflösungen in der Reihenfolge, in der gesucht wird: die Zielauflösung, mit upgrade_fallback danach die kleineren,
+    aber nur solche über der vorhandenen. own hängt die vorhandene selbst als letzte an."""
+    have, target = res_bucket(ctx["resolution"]), cfg["upgrade_target"]
+    steps = []
+    if cfg["upgrade_enabled"] and int(target) > int(have):
+        steps = [r for r in ("2160", "1080", "720") if int(have) < int(r) <= int(target)]
+        if not cfg["upgrade_fallback"]:
+            steps = steps[:1]
+    return steps + [have] if own else steps or [target]
+
+
+def _first_hit(steps, choose):
+    """Erste Auflösung mit Treffer. Ohne Treffer je Release die Ablehnung, bei der es am weitesten gekommen ist."""
+    far = {}
+    for res in steps:
+        best, why = choose(res)
+        if best:
+            return best, why
+        for n, w in enumerate(why):
+            if n not in far or w["stage"] > far[n]["stage"]:
+                far[n] = w
+    return None, list(far.values())
+
+
 def choose_upgrade(releases, ctx, cfg):
-    """Aufwerten: kleinstes Release in der Zielauflösung innerhalb des gewählten Größenbereichs (je Film bzw. je Folge)."""
+    """Aufwerten: kleinstes Release in der Zielauflösung innerhalb des gewählten Größenbereichs (je Film bzw. je Folge).
+    Für eine kleinere Ersatzauflösung gilt statt der Mindestgröße nur die Mindestbitrate."""
     n, key = _range(ctx, cfg, "upgrade")
-    target = cfg["upgrade_target"]
-    return _choose_in_range(releases, ctx, cfg, target, cfg[key + "_min_gb"] * n * 1024 ** 3,
-                            cfg[key + "_max_gb"] * n * 1024 ** 3, lambda q: [
-        (q["resolution"] and res_bucket(q["resolution"]) == target, f"nicht die Zielauflösung ({q['name']})"),
-        (source_rank(q["source"]) >= 2, f"Quelle unter WEB-DL ({q['name']})")])
+    steps = target_steps(ctx, cfg)
+
+    def choose(res):
+        lo = cfg[key + "_min_gb"] * n * 1024 ** 3 if res == cfg["upgrade_target"] else 0
+        return _choose_in_range(releases, ctx, cfg, res, lo, cfg[key + "_max_gb"] * n * 1024 ** 3, lambda q: [
+            (q["resolution"] and res_bucket(q["resolution"]) == res, f"nicht die Zielauflösung ({q['name']})"),
+            (source_rank(q["source"]) >= 2, f"Quelle unter WEB-DL ({q['name']})")])
+    return _first_hit(steps, choose)
 
 
 def choose_recode(releases, ctx, cfg):
@@ -375,16 +404,17 @@ def choose_recode(releases, ctx, cfg):
 
 def choose_german(releases, ctx, cfg):
     """Deutsch nachziehen: kleinstes Release mit deutscher Tonspur in gleicher Auflösung bis zur Obergrenze.
+    Ist Aufwerten an und die Datei liegt unter der Zielauflösung, zuerst dort suchen, zuletzt in der vorhandenen.
     Im Modus 'Sprachen erhalten' muss der vorhandene Originalton zusätzlich erhalten bleiben (DL)."""
     n, key = _range(ctx, cfg, "german")
-    target = res_bucket(ctx["resolution"])
     need = tuple(set(ctx.get("langs") or ()) | {"German"})
 
     def lang(rel):
         return has_german(rel) and (cfg["language_mode"] != "keep" or language_ok(rel, "keep", need))
-    return _choose_in_range(releases, ctx, cfg, target, 0, cfg[key + "_max_gb"] * n * 1024 ** 3, lambda q: [
-        (q["resolution"] and res_bucket(q["resolution"]) == target, f"andere Auflösung ({q['name']})"),
-        (source_ok(ctx.get("source") or "", q["source"]), f"schlechtere Quelle ({q['name']})")], lang_check=lang)
+    return _first_hit(target_steps(ctx, cfg, own=True), lambda res: _choose_in_range(
+        releases, ctx, cfg, res, 0, cfg[key + "_max_gb"] * n * 1024 ** 3, lambda q: [
+        (q["resolution"] and res_bucket(q["resolution"]) == res, f"andere Auflösung ({q['name']})"),
+        (source_ok(ctx.get("source") or "", q["source"]), f"schlechtere Quelle ({q['name']})")], lang_check=lang))
 
 
 def lacks_german(file):

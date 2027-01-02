@@ -122,7 +122,7 @@ Alle drei sind ab Werk ausgeschaltet.
 
 ### Aufwerten
 
-Titel unter der Zielauflösung (Standard 1080p) werden nicht verkleinert, sondern durch das **kleinste Release in Zielauflösung** ersetzt, das im gewählten Größenbereich liegt (Film: 2 bis 10 GB, Serien: 0,5 bis 3 GB je Folge). Quelle mindestens WEB-DL, Sprache und Mindestbitrate wie beim Verkleinern. Ist Aufwerten an, bekommt es die Hälfte der Suchen je Lauf. Lässt das Qualitätsprofil in Radarr/Sonarr die Zielstufe nicht zu, wird nichts geladen.
+Titel unter der Zielauflösung (Standard 1080p) werden nicht verkleinert, sondern durch das **kleinste Release in Zielauflösung** ersetzt, das im gewählten Größenbereich liegt (Film: 2 bis 10 GB, Serien: 0,5 bis 3 GB je Folge). Gibt es dort nichts, nimmt Caliparr die nächstkleinere Auflösung, solange sie über der vorhandenen liegt (abschaltbar); dafür gilt statt der Mindestgröße nur die Mindestbitrate. Quelle mindestens WEB-DL, Sprache und Mindestbitrate wie beim Verkleinern. Ist Aufwerten an, bekommt es die Hälfte der Suchen je Lauf. Lässt das Qualitätsprofil in Radarr/Sonarr die Zielstufe nicht zu, wird nichts geladen.
 
 ### Deutsch nachziehen
 
@@ -131,7 +131,7 @@ Bereinigt gemischt geladene Bibliotheken: Folgen, Staffeln und (abschaltbar) Fil
 - Fehlt Deutsch in der ganzen Staffel, wird zuerst ein deutsches Staffelpaket gesucht.
 - Sonst, und wenn es kein Paket gibt, wird **folgenweise** gesucht; Folgen mit deutscher Tonspur bleiben unangetastet.
 - Jede Folge kostet eine Indexer-Suche. Reicht das Kontingent eines Laufs nicht, macht der nächste weiter.
-- Gleiche Auflösung, Quelle nicht schlechter, kleinstes Release über der Mindestbitrate bis zur Obergrenze (Film 15 GB, Folge 4 GB). Mit „vorhandene Sprachen erhalten“ muss es ein DL-Release sein.
+- Gleiche Auflösung (mit eingeschaltetem Aufwerten zuerst die Zielauflösung), Quelle nicht schlechter, kleinstes Release über der Mindestbitrate bis zur Obergrenze (Film 15 GB, Folge 4 GB). Mit „vorhandene Sprachen erhalten“ muss es ein DL-Release sein.
 - Doppelfolgen in einer Datei werden nicht automatisch ersetzt.
 
 ### AV1 ersetzen

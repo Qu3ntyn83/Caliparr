@@ -6,6 +6,12 @@
 - GitHub Actions: Tests bei jedem Push, Image für amd64 und arm64
 - Hinweise zu Sicherheit und Mitarbeit, Vorlagen für Issues
 
+## 0.13.0 (2.1.2027)
+
+- Aufwerten: Gibt es in der Zielauflösung nichts, nimmt Caliparr die nächstkleinere über der vorhandenen (abschaltbar)
+- Deutsch nachziehen sucht bei eingeschaltetem Aufwerten auch in der Zielauflösung, nicht nur in der vorhandenen
+- Behoben: Nach dem Einschalten von Aufwerten warteten schon gesuchte Titel noch die volle Abklingzeit
+
 ## 0.12.0 (2.1.2027)
 
 - Gescheiterte Downloads werden nach einem Tag mit einem anderen Release neu versucht, bis zu dreimal je Titel (bisher erst nach der vollen Abklingzeit)

@@ -14,7 +14,7 @@ from fastapi.staticfiles import StaticFiles
 
 from . import arr, bins, db, engine, watch
 
-VERSION = "0.12.0"
+VERSION = "0.13.0"
 STATIC = os.path.join(os.path.dirname(__file__), "static")
 WEB_USER, WEB_PASS = os.environ.get("WEB_USER", ""), os.environ.get("WEB_PASS", "")
 _stop = threading.Event()
@@ -358,6 +358,12 @@ async def put_settings(request: Request):
     if any(before[k] != after[k] for k in after if k not in NEUTRAL):
         # Regeln geändert: alte Vorschläge passen nicht mehr und werden neu gesucht
         db.conn().execute("UPDATE items SET state='neu', cand='', rejected='', note='' WHERE state='vorschlag'")
+    if any(before[k] != after[k] for k in after if k.startswith("upgrade_")):
+        # Titel unter der Zielauflösung neu einstufen und sofort suchen statt erst nach der Abklingzeit
+        db.conn().execute("UPDATE items SET state='neu', last_search=0, note='', rejected='' WHERE state='kein_treffer' "
+                          "AND kind IN ('upgrade','german') AND resolution < ?",
+                          ({"720": 700, "1080": 1000, "2160": 2000}[after["upgrade_target"]],))
+        PACE["next_scan"] = 0.0
     return get_settings()
 
 

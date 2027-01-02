@@ -46,6 +46,7 @@ DEFAULTS = {
     # Aufwerten: Titel unter der Zielauflösung durch das kleinste Release in Zielauflösung ersetzen
     "upgrade_enabled": False,
     "upgrade_target": "1080",       # 720 | 1080 | 2160
+    "upgrade_fallback": True,       # kein Treffer in der Zielauflösung: nächstkleinere über der vorhandenen nehmen
     "upgrade_min_gb": 2.0,          # je Film
     "upgrade_max_gb": 10.0,
     "upgrade_ep_min_gb": 0.5,       # je Folge
