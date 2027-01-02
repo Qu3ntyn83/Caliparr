@@ -12,9 +12,9 @@ from fastapi import BackgroundTasks, FastAPI, HTTPException, Request
 from fastapi.responses import FileResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 
-from . import arr, bins, db, engine, watch
+from . import arr, bins, db, engine, rules, watch
 
-VERSION = "0.14.0"
+VERSION = "0.15.0"
 STATIC = os.path.join(os.path.dirname(__file__), "static")
 WEB_USER, WEB_PASS = os.environ.get("WEB_USER", ""), os.environ.get("WEB_PASS", "")
 _stop = threading.Event()
@@ -148,22 +148,19 @@ def health():
 def status():
     c = db.conn()
     counts = {r["state"]: r["n"] for r in c.execute("SELECT state, COUNT(*) n FROM items GROUP BY state")}
-    row = c.execute("SELECT COALESCE(SUM(saved),0) saved, COALESCE(SUM(old_size),0) before FROM items "
-                    "WHERE state IN ('importiert','warnung') AND kind='shrink'").fetchone()
-    up = c.execute("SELECT COUNT(*) n, COALESCE(SUM(-saved),0) grown FROM items "
-                   "WHERE state IN ('importiert','warnung') AND kind='upgrade'").fetchone()
-    rc = c.execute("SELECT COUNT(*) n, COALESCE(SUM(-saved),0) grown FROM items "
-                   "WHERE state IN ('importiert','warnung') AND kind='recode'").fetchone()
-    ge = c.execute("SELECT COUNT(*) n FROM items WHERE state IN ('importiert','warnung') AND kind='german'").fetchone()
+    tot = {r["kind"]: r for r in c.execute("SELECT * FROM totals")}
+
+    def total(kind, key):
+        return tot[kind][key] if kind in tot else 0
     fo = c.execute("SELECT COUNT(*) n, COALESCE(SUM(foreign_n),0) files FROM items WHERE foreign_n > 0").fetchone()
     pot = c.execute("SELECT COALESCE(SUM(json_extract(cand,'$.size')),0) cand, COALESCE(SUM(cur_size),0) cur "
                     "FROM items WHERE state='vorschlag' AND kind='shrink'").fetchone()
     lib = c.execute("SELECT COALESCE(SUM(cur_size),0) size, COUNT(*) n, COALESCE(SUM(eligible),0) el FROM items").fetchone()
     cfg = db.settings()
-    return {"version": VERSION, **engine.STATUS, "counts": counts, "saved": row["saved"], "before": row["before"],
+    return {"version": VERSION, **engine.STATUS, "counts": counts, "saved": total("shrink", "saved"), "before": total("shrink", "before"),
             "proposed_savings": pot["cur"] - pot["cand"], "library": lib["size"], "titles": lib["n"],
-            "eligible": lib["el"], "upgraded": up["n"], "grown": up["grown"],
-            "recoded": rc["n"], "recode_grown": rc["grown"], "german_fixed": ge["n"],
+            "eligible": lib["el"], "upgraded": total("upgrade", "n"), "grown": -total("upgrade", "saved"),
+            "recoded": total("recode", "n"), "recode_grown": -total("recode", "saved"), "german_fixed": total("german", "n"),
             "foreign_titles": fo["n"], "foreign_files": fo["files"], "dry_run": cfg["dry_run"], "auto_enabled": cfg["auto_enabled"],
             "mode": _mode(cfg), "pace": _pace(cfg), "nas_pause": watch.info(), "backlog": engine.backlog(cfg),
             "configured": {s: arr.enabled(s) for s in ("radarr", "sonarr")}}
@@ -274,7 +271,7 @@ def run(background: BackgroundTasks, scan_only: bool = False):
 
 # Einstellungen, die an der Auswahl eines Releases nichts ändern
 NEUTRAL = {"radarr_url", "radarr_api_key", "sonarr_url", "sonarr_api_key", "dry_run", "auto_enabled", "run_at", "per_hour", "scan_every_h", "schedule", "bin_keep_days", "paused_give_up_min",
-           "max_searches", "max_grabs", "max_active", "cooldown_days", "require_recycle_bin", "force_import",
+           "max_searches", "max_grabs", "max_active", "cooldown_days", "recheck_days", "require_recycle_bin", "force_import",
            "import_wait_min", "nas_guard", "reserve_gb", "give_up_hours", "exclude_tag", "german_ep_per_run"}
 
 
@@ -344,6 +341,8 @@ async def put_settings(request: Request):
         raise HTTPException(422, "Aufwerten für: both, movies oder series")
     if "reserve_gb" in body and int(body["reserve_gb"]) < 0:
         raise HTTPException(422, "Platzreserve: 0 oder mehr GB")
+    if "recheck_days" in body and not 0 <= int(body["recheck_days"]) <= 3650:
+        raise HTTPException(422, "Ersetzte Titel erneut prüfen: 0 bis 3650 Tage")
     for k in ("recode_max_gb", "recode_ep_max_gb", "german_max_gb", "german_ep_max_gb"):
         if k in body and float(body[k]) <= 0:
             raise HTTPException(422, "Größenbereich muss größer als 0 sein")
@@ -367,6 +366,12 @@ async def put_settings(request: Request):
         db.conn().execute("UPDATE items SET state='neu', last_search=0, note='', rejected='' WHERE state='kein_treffer' "
                           "AND kind IN ('upgrade','german') AND resolution < ?",
                           ({"720": 700, "1080": 1000, "2160": 2000}[after["upgrade_target"]],))
+        # auch schon ersetzte Titel: fällig ist, wer jetzt aufgewertet werden kann
+        for system in ("radarr", "sonarr"):
+            if rules.upgrades(after, system == "sonarr"):
+                db.conn().execute("UPDATE items SET last_search=0 WHERE state IN ('importiert','warnung') AND system=? "
+                                  "AND resolution>0 AND resolution < ?",
+                                  (system, {"720": 700, "1080": 1000, "2160": 2000}[after["upgrade_target"]]))
         PACE["next_scan"] = 0.0
     return get_settings()
 

@@ -36,6 +36,7 @@ DEFAULTS = {
     "hdr_guard": True,              # kein HDR-/Dolby-Vision-Release, wenn die vorhandene Datei SDR ist
     "exclude_tag": "no-shrink",
     "cooldown_days": 30,            # so lange nach "kein Treffer" nicht erneut suchen
+    "recheck_days": 90,             # ersetzte Titel nach so vielen Tagen erneut prüfen (0 = nie)
     "require_recycle_bin": True,
     "force_import": True,           # blockierten Import per manuellem Import durchsetzen
     "import_wait_min": 15,
@@ -126,6 +127,13 @@ def init():
         c.execute("ALTER TABLE items ADD COLUMN fails INTEGER DEFAULT 0")
         c.execute("ALTER TABLE items ADD COLUMN tried TEXT DEFAULT ''")
         c.execute("UPDATE items SET fails=1 WHERE state='fehler'")
+    if not c.execute("SELECT 1 FROM sqlite_master WHERE name='totals'").fetchone():
+        # ab 0.15.0: Bilanz je Art fortschreiben. Vorher zählten die Titel selbst, das ginge bei erneutem Ersetzen verloren.
+        c.execute("CREATE TABLE totals (kind TEXT PRIMARY KEY, n INTEGER DEFAULT 0, saved INTEGER DEFAULT 0, before INTEGER DEFAULT 0)")
+        c.execute("""INSERT INTO totals SELECT CASE WHEN note LIKE 'aufgewertet%' THEN 'upgrade' WHEN note LIKE 'AV1 ersetzt%' THEN 'recode'
+                     WHEN note LIKE 'deutsche Tonspur%' THEN 'german' WHEN note LIKE 'ersetzt%' THEN 'shrink' ELSE kind END k,
+                     COUNT(*), COALESCE(SUM(saved),0), COALESCE(SUM(old_size),0)
+                     FROM items WHERE state IN ('importiert','warnung') GROUP BY k""")
 
 
 def get(key):
@@ -175,6 +183,11 @@ def upsert_item(system, ref, **fields):
     sets = ", ".join(f"{k}=excluded.{k}" for k in fields)
     conn().execute(f"INSERT INTO items(system, ref, {cols}) VALUES(?, ?, {marks}) "
                    f"ON CONFLICT(system, ref) DO UPDATE SET {sets}", (system, ref, *fields.values()))
+
+
+def add_total(kind, saved, before):
+    conn().execute("INSERT INTO totals(kind, n, saved, before) VALUES(?,1,?,?) ON CONFLICT(kind) DO UPDATE SET "
+                   "n=n+1, saved=saved+excluded.saved, before=before+excluded.before", (kind, int(saved), int(before)))
 
 
 def update_item(item_id, **fields):

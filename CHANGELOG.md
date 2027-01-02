@@ -6,6 +6,12 @@
 - GitHub Actions: Tests bei jedem Push, Image für amd64 und arm64
 - Hinweise zu Sicherheit und Mitarbeit, Vorlagen für Issues
 
+## 0.15.0 (2.1.2027)
+
+- Ersetzte Titel werden nach einstellbarer Zeit erneut geprüft (Standard 90 Tage, 0 = nie) und aufgewertet oder weiter verkleinert, wenn es inzwischen Passendes gibt
+- Wer Aufwerten einschaltet oder ändert: auch schon ersetzte Titel unter der Zielauflösung sind sofort dran
+- Behoben: Die Bilanz auf der Startseite ordnete ersetzte Titel nach dem nächsten Einlesen falsch zu (z. B. 0 ersetzte AV1-Dateien)
+
 ## 0.14.0 (2.1.2027)
 
 - Neu: Platzreserve (Standard 500 GB). Ist weniger frei, wartet alles, was die Bibliothek vergrößert

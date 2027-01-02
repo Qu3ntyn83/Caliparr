@@ -249,10 +249,13 @@ def _search_episodes(item, ctx, cfg, budget):
     return picks, why, used, 0 if gave_up else searchable - used
 
 
+DONE = ("importiert", "warnung")
+
+
 def _spent(item):
-    """Titel der Releases, die für diesen Titel schon fehlgeschlagen sind."""
+    """Titel der Releases, die für diesen Titel schon fehlgeschlagen sind oder nicht hielten, was sie versprachen."""
     tried = json.loads(item["tried"] or "[]")
-    if item["state"] == "fehler":
+    if item["state"] in ("fehler", "warnung"):
         cand = json.loads(item["cand"] or "{}") or {}
         names = json.loads(item["grabbed"] or "[]") + [c.get("title") for c in cand.get("multi") or [cand]]
         tried = list(dict.fromkeys(tried + [n for n in names if n]))
@@ -262,12 +265,16 @@ def _spent(item):
 def search(item, cfg, budget=10 ** 6):
     """Sucht Ersatz. Rückgabe: (Kontext, Release | Liste von Releases | None). ctx['queries'] = Indexer-Suchen."""
     ctx = _prepare(item, cfg)
+    done = item["state"] in DONE
     if ctx is None:
-        db.update_item(item["id"], state="neu", cand="", note="aktuell nichts zu tun")
+        if done:
+            db.update_item(item["id"], last_search=time.time())
+        else:
+            db.update_item(item["id"], state="neu", cand="", note="aktuell nichts zu tun")
         return None, None
     ctx["queries"], found, best, why, cand = 0, [], None, [], ""
     ctx["spent"] = _spent(item)
-    if ctx["spent"] and item["state"] == "fehler":
+    if ctx["spent"] and item["state"] in ("fehler", "warnung"):
         db.update_item(item["id"], tried=json.dumps(ctx["spent"]))
     whole = ctx["kind"] != "german" or item["system"] == "radarr" or \
         all(rules.lacks_german(f) for f in ctx["file_objs"])
@@ -296,9 +303,12 @@ def search(item, cfg, budget=10 ** 6):
                                "title": f"{len(best)} Folgen einzeln, z. B. {best[0]['title']}", "unsearched": left,
                                "indexer": best[0].get("indexer", ""), "protocol": best[0].get("protocol", ""),
                                "quality": rules.quality_of(best[0])["name"]})
-        elif left:                              # Suchkontingent erschöpft: nächster Lauf macht weiter
+        elif left and not done:                 # Suchkontingent erschöpft: nächster Lauf macht weiter
             db.update_item(item["id"], state="neu", cand="", note=note)
             return ctx, None
+    if done and not best:                       # erneute Prüfung ohne Ergebnis: bleibt ersetzt
+        db.update_item(item["id"], last_search=time.time())
+        return ctx, None
     summary = rules.summarize(why)
     why.sort(key=lambda w: (-w["stage"], -w["size"]))      # Beinahe-Treffer zuerst
     db.update_item(item["id"], state="vorschlag" if best else "kein_treffer", cand=cand, last_search=time.time(),
@@ -400,7 +410,7 @@ def _german_audio(files):
 
 
 def _finish(item, files, cfg):
-    db.update_item(item["id"], fails=0, tried="")
+    db.update_item(item["id"], fails=0)
     new_size = sum(int(f.get("size") or 0) for f in files)
     saved = item["old_size"] - new_size
     kind = item["kind"]
@@ -438,6 +448,9 @@ def _finish(item, files, cfg):
                               "recode": "AV1 ersetzt durch " + codec.upper(),
                               "german": "deutsche Tonspur nachgezogen"}.get(kind, "ersetzt")) \
         + (" (Import erzwungen)" if item["forced"] else "")
+    db.add_total(kind, saved, item["old_size"])
+    if not problems:
+        db.update_item(item["id"], tried="")
     db.update_item(item["id"], state=state, new_size=new_size, saved=saved, cur_size=new_size, note=note,
                    quality=q["name"], resolution=resolution, codec=codec,
                    langs=",".join(sorted(set().union(*(rules.audio_langs(f) for f in files)))),
@@ -826,8 +839,10 @@ def backlog(cfg):
     row = db.conn().execute(
         f"""SELECT COALESCE(SUM(due<=?),0) n, MIN(CASE WHEN due>? THEN due END) nxt, COALESCE(SUM(due>?),0) w FROM (
               SELECT CASE WHEN state='neu' OR (state='vorschlag' AND ?) THEN 0
-                          WHEN {_EARLY} THEN last_search+{RETRY_SEC} ELSE last_search+? END due
-              FROM items WHERE eligible=1 AND state IN ('neu','vorschlag','kein_treffer','fehler')
+                          WHEN {_EARLY} THEN last_search+{RETRY_SEC} WHEN state IN ('importiert','warnung') THEN last_search+{int(cfg['recheck_days']) * 86400}
+                          ELSE last_search+? END due
+              FROM items WHERE eligible=1 AND (state IN ('neu','vorschlag','kein_treffer','fehler')
+                     OR ({int(cfg['recheck_days'])}>0 AND state IN ('importiert','warnung')))
                 AND NOT (state='vorschlag' AND ?) AND NOT {_waiting_sql()}
                 AND kind IN ({",".join("?" * len(kinds))}) AND system IN ({",".join("?" * len(systems))}))""",
         (now, now, now, not cfg["dry_run"], cool, bool(cfg["dry_run"]), *kinds, *systems)).fetchone()
@@ -840,7 +855,8 @@ def candidates(cfg, limit):
     cutoff = time.time() - cfg["cooldown_days"] * 86400
     states = "state='neu'" if cfg["dry_run"] else "state IN ('neu','vorschlag')"
     where = f"eligible=1 AND NOT {_waiting_sql()} AND kind IN (%s) AND ({states} OR (state IN ('kein_treffer','fehler') AND last_search < ?) " \
-            "OR (" + _EARLY.replace("%", "%%") + f" AND last_search < {time.time() - RETRY_SEC}))"
+            "OR (" + _EARLY.replace("%", "%%") + f" AND last_search < {time.time() - RETRY_SEC})" \
+            f" OR (state IN ('importiert','warnung') AND {int(cfg['recheck_days'])}>0 AND last_search < {time.time() - cfg['recheck_days'] * 86400}))"
     special = [k for k in ("german", "upgrade", "recode") if cfg[k + "_enabled"]]
     ups = db.items(where % ",".join("?" * len(special)), (*special, cutoff),
                    "state='vorschlag' DESC, kind, "

@@ -199,7 +199,7 @@ def _import(system, rec):
         m = S["movies"][rec["movieId"]]
         m["movieFile"] = {**m["movieFile"], "id": S["next_file"], "size": r["size"],
                           "quality": copy.deepcopy(r["quality"]),
-                          "mediaInfo": {**m["movieFile"]["mediaInfo"], "videoCodec": codec, "resolution": "1920x1080",
+                          "mediaInfo": {**m["movieFile"]["mediaInfo"], "videoCodec": codec, "resolution": "1280x720" if r["quality"]["quality"]["resolution"] == 720 else "1920x1080",
                                         "audioLanguages": S.get("new_audio", "ger/eng")}}
     elif rec.get("episodeId"):          # Einzelfolge: genau eine Datei ersetzen
         german = "german" in r["title"].lower()

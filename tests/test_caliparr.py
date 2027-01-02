@@ -164,7 +164,7 @@ def server():
 def fresh():
     httpx.post(MOCK + "/_reset")
     db.init()
-    for t in ("items", "events", "settings"):
+    for t in ("items", "events", "settings", "totals"):
         db.conn().execute(f"DELETE FROM {t}")
     db.save_settings({"radarr_url": MOCK + "/radarr", "radarr_api_key": "testkey",
                       "sonarr_url": MOCK + "/sonarr", "sonarr_api_key": "testkey", "import_wait_min": 0})
@@ -218,7 +218,7 @@ def test_auto_replaces_and_verifies(fresh):
     engine.track_all(cfg)
     b = by_title()["Blockiert (2020)"]
     assert b["state"] == "importiert" and b["forced"] == 1 and b["saved"] == 22 * GB
-    # ersetzte Titel werden nicht erneut angefasst
+    # ersetzte Titel sind erst nach recheck_days wieder dran
     engine.run()        # holt nach, was im ersten Lauf wegen der Download-Grenze nicht mehr gesucht wurde
     before = httpx.get(MOCK + "/_state").json()["searches"]
     engine.run()
@@ -1032,3 +1032,40 @@ def test_upgrade_scope(fresh):
     sd = dict(CTX, resolution=480)
     assert rules.target_steps(sd, dict(base, upgrade_scope="movies"), own=True) == ["1080", "720", "480"]
     assert rules.target_steps(dict(sd, season=1), dict(base, upgrade_scope="movies"), own=True) == ["480"]
+
+
+def test_replaced_titles_are_checked_again(fresh):
+    """Nach der eingestellten Zeit: ohne Treffer bleibt der Titel ersetzt, sonst wird aufgewertet. Die Bilanz zählt beides."""
+    from fastapi.testclient import TestClient
+    from app.main import app
+    db.save_settings({"upgrade_enabled": True, "dry_run": False, "max_grabs": 50, "max_active": 50, "max_searches": 50, "sonarr_url": "",
+                      "quality_mode": "same_quality"})
+    rels = mock_arr.S["movie_rel"][8]
+    mock_arr.S["movie_rel"][8] = [x for x in rels if x["guid"] == "u4"]               # zunächst nur 720p
+    engine.run()
+
+    def finish():
+        httpx.post(MOCK + "/_advance")
+        for _ in range(3):
+            engine.track_all(db.settings())
+    finish()
+    engine.run(scan_only=True)
+    alt = by_title()["Alt (1999)"]
+    assert alt["state"] == "importiert" and alt["resolution"] == 720 and alt["kind"] == "upgrade"
+    cfg = db.settings()
+    assert alt["id"] not in {i["id"] for i in engine.candidates(cfg, 1000)}
+    db.update_item(alt["id"], last_search=time.time() - 91 * 86400)
+    assert alt["id"] not in {i["id"] for i in engine.candidates(dict(cfg, recheck_days=0), 1000)}
+    assert engine.backlog(cfg)["open"] == len(engine.candidates(cfg, 1000)) >= 1
+    engine.run()                                                                      # noch nichts Besseres
+    again = by_title()["Alt (1999)"]
+    assert again["state"] == "importiert" and again["note"] == alt["note"] and time.time() - again["last_search"] < 60
+    mock_arr.S["movie_rel"][8] = rels
+    with TestClient(app) as c:
+        before = c.get("/api/status").json()
+        c.put("/api/settings", json={"upgrade_max_gb": 9})                            # Aufwerten geändert: sofort fällig
+        engine.run()
+        assert by_title()["Alt (1999)"]["state"] == "geladen"
+        assert c.get("/api/status").json()["upgraded"] == before["upgraded"] == 1     # Bilanz geht nicht verloren
+        finish()
+        assert by_title()["Alt (1999)"]["resolution"] == 1080 and c.get("/api/status").json()["upgraded"] == 2
