@@ -233,12 +233,23 @@ def _search_episodes(item, ctx, cfg, budget):
                 "source": q["source"], "langs": rules.audio_langs(f), "hdr": _is_hdr(f), "season": ctx["season"],
                 "episode": eps[0].get("episodeNumber"), "episodes": 1}
         STATUS["step"] = f"Suche: {item['title']} Folge {ectx['episode']}"
-        best, w = rules.choose_german(arr.releases("sonarr", episodeId=eps[0]["id"]), ectx, cfg)
+        best, w = rules.choose_german([r for r in arr.releases("sonarr", episodeId=eps[0]["id"])
+                                        if r.get("title") not in ctx["spent"]], ectx, cfg)
         why += w
         if best:
             picks.append((f, best))
     searchable = sum(1 for f in foreign if len(by_file.get(f["id"]) or []) == 1)
     return picks, why, used, 0 if gave_up else searchable - used
+
+
+def _spent(item):
+    """Titel der Releases, die für diesen Titel schon fehlgeschlagen sind."""
+    tried = json.loads(item["tried"] or "[]")
+    if item["state"] == "fehler":
+        cand = json.loads(item["cand"] or "{}") or {}
+        names = json.loads(item["grabbed"] or "[]") + [c.get("title") for c in cand.get("multi") or [cand]]
+        tried = list(dict.fromkeys(tried + [n for n in names if n]))
+    return tried[-40:]
 
 
 def search(item, cfg, budget=10 ** 6):
@@ -248,10 +259,13 @@ def search(item, cfg, budget=10 ** 6):
         db.update_item(item["id"], state="neu", cand="", note="aktuell nichts zu tun")
         return None, None
     ctx["queries"], found, best, why, cand = 0, [], None, [], ""
+    ctx["spent"] = _spent(item)
+    if ctx["spent"] and item["state"] == "fehler":
+        db.update_item(item["id"], tried=json.dumps(ctx["spent"]))
     whole = ctx["kind"] != "german" or item["system"] == "radarr" or \
         all(rules.lacks_german(f) for f in ctx["file_objs"])
     if whole:                                   # Film, oder Staffel als Ganzes
-        found = arr.releases(item["system"], **ctx["params"])
+        found = [r for r in arr.releases(item["system"], **ctx["params"]) if r.get("title") not in ctx["spent"]]
         ctx["queries"] = 1
         pick = {"upgrade": rules.choose_upgrade, "recode": rules.choose_recode,
                 "german": rules.choose_german}.get(ctx["kind"], rules.choose)
@@ -318,6 +332,10 @@ def grab(item, cfg, ctx=None, release=None):
 
 # ---------- Nachverfolgen ----------
 
+def _fail(item, msg, **fields):
+    db.update_item(item["id"], state="fehler", note=msg[:300], last_search=time.time(), fails=(item["fails"] or 0) + 1, **fields)
+
+
 def _german_audio(files):
     """True/False, oder None wenn Sonarr/Radarr keine Sprachangaben liefern."""
     verdicts = []
@@ -334,6 +352,7 @@ def _german_audio(files):
 
 
 def _finish(item, files, cfg):
+    db.update_item(item["id"], fails=0, tried="")
     new_size = sum(int(f.get("size") or 0) for f in files)
     saved = item["old_size"] - new_size
     kind = item["kind"]
@@ -486,7 +505,7 @@ def _work_imports(item, blocked, mine):
     db.update_item(item["id"], imports=json.dumps(tries))
     if len(gone) == len(groups) and len(blocked) == len(mine):
         msg = next((t["err"] for t in gone if t["err"]), f"Import nach {IMPORT_TRIES} Versuchen nicht abgeschlossen")
-        db.update_item(item["id"], state="fehler", note=msg[:300], last_search=now)
+        _fail(item, msg)
         db.log("warn", system, item["title"], msg)
 
 
@@ -637,13 +656,13 @@ def track(item, cfg, queue):
                 except arr.ArrError as e:
                     db.log("warn", system, item["title"], f"Falsch zugeordneten Download nicht entfernt: {e}")
             msg = f"{system.capitalize()} ordnet den Download einem anderen Titel zu, entfernt: {wanted}"
-            db.update_item(item["id"], state="fehler", note=msg[:300], last_search=now)
+            _fail(item, msg)
             return db.log("warn", system, item["title"], msg)
     failed = [q for q in mine if "fail" in str(q.get("trackedDownloadState", "")).lower()
               or str(q.get("status", "")).lower() == "failed"]
     if failed:
         msg = failed[0].get("errorMessage") or "Download fehlgeschlagen"
-        db.update_item(item["id"], state="fehler", note=msg, last_search=now)
+        _fail(item, msg)
         return db.log("warn", system, item["title"], msg)
     blocked = [q for q in mine if _is_blocked(q)]
     if blocked and item["blocked_ts"] and _importing(system):
@@ -680,7 +699,7 @@ def track(item, cfg, queue):
                         db.log("warn", system, item["title"], f"Angehaltenen Download nicht entfernt: {e}")
                 msg = (f"Download stand {round((now - since) / 60)} min angehalten im Download-Client"
                        + (f" ({why})" if why else "") + ", entfernt und gesperrt")
-                db.update_item(item["id"], state="fehler", note=msg[:300], last_search=now, paused_ts=0)
+                _fail(item, msg, paused_ts=0)
                 return db.log("warn", system, item["title"], msg)
         elif item["paused_ts"]:
             db.update_item(item["id"], paused_ts=0)                 # läuft wieder: Uhr zurückstellen
@@ -693,18 +712,18 @@ def track(item, cfg, queue):
     if not mine and not replaced and now - item["grab_ts"] > 600 and int(now // 60) % 10 == item["id"] % 10:
         msg = _failed_in_history(item, system)
         if msg:
-            db.update_item(item["id"], state="fehler", note=msg, last_search=now)
+            _fail(item, msg)
             return db.log("warn", system, item["title"], msg)
     current = {f.get("id") for f in (files if isinstance(files, list) else [files]) if f}
     if not mine and old and old <= current and now - item["grab_ts"] > 3600:
         # nichts ersetzt und seit einer Stunde kein Download mehr in der Warteschlange: nicht tagelang als unterwegs führen
         msg = "Download ist aus der Warteschlange verschwunden, ohne importiert zu werden"
-        db.update_item(item["id"], state="fehler", note=msg, last_search=now)
+        _fail(item, msg)
         return db.log("warn", system, item["title"], msg)
     if not mine and now - item["grab_ts"] > cfg["give_up_hours"] * 3600:
         if system == "sonarr" and files and old - {f["id"] for f in files}:
             return _finish(item, files, cfg)   # Staffel nur teilweise ersetzt: abschließen und Ergebnis prüfen
-        db.update_item(item["id"], state="fehler", note="Download nie angekommen", last_search=now)
+        _fail(item, "Download nie angekommen")
         db.log("warn", system, item["title"], "Download nie angekommen")
     return None
 
@@ -729,12 +748,40 @@ def track_all(cfg):
 
 # ---------- Lauf ----------
 
+RETRY_SEC, RETRY_MAX = 86400, 3
+# Nach einem Fehlschlag mit einem anderen Release früher neu versuchen. Nicht, wenn nur der Import technisch scheiterte:
+# Dann liegt der fertige Download noch in der Warteschlange.
+_EARLY = f"(state='fehler' AND fails<={RETRY_MAX} AND note NOT LIKE 'Import nach %')"
+
+
+def _kinds(cfg):
+    return ["shrink"] + [k for k in ("german", "upgrade", "recode") if cfg[k + "_enabled"]]
+
+
+def backlog(cfg):
+    """Für die Anzeige: wie viele Titel jetzt zu suchen sind und wann der nächste wieder dran ist (None = keiner)."""
+    now, cool = time.time(), cfg["cooldown_days"] * 86400
+    kinds, systems = _kinds(cfg), [s for s in ("radarr", "sonarr") if arr.enabled(s)]
+    if not systems:
+        return {"open": 0, "next": None, "waiting": 0}
+    row = db.conn().execute(
+        f"""SELECT COALESCE(SUM(due<=?),0) n, MIN(CASE WHEN due>? THEN due END) nxt, COALESCE(SUM(due>?),0) w FROM (
+              SELECT CASE WHEN state='neu' OR (state='vorschlag' AND ?) THEN 0
+                          WHEN {_EARLY} THEN last_search+{RETRY_SEC} ELSE last_search+? END due
+              FROM items WHERE eligible=1 AND state IN ('neu','vorschlag','kein_treffer','fehler')
+                AND NOT (state='vorschlag' AND ?)
+                AND kind IN ({",".join("?" * len(kinds))}) AND system IN ({",".join("?" * len(systems))}))""",
+        (now, now, now, not cfg["dry_run"], cool, bool(cfg["dry_run"]), *kinds, *systems)).fetchone()
+    return {"open": row["n"], "next": row["nxt"], "waiting": row["w"]}
+
+
 def candidates(cfg, limit):
     """Offene Vorschläge zuerst (nur außerhalb des Testlaufs). Verkleinern nach größter möglicher Ersparnis in GB,
     Aufwerten und AV1-Ersatz nach niedrigster Auflösung; sind sie an, bekommen sie zusammen die Hälfte der Suchen."""
     cutoff = time.time() - cfg["cooldown_days"] * 86400
     states = "state='neu'" if cfg["dry_run"] else "state IN ('neu','vorschlag')"
-    where = f"eligible=1 AND kind IN (%s) AND ({states} OR (state IN ('kein_treffer','fehler') AND last_search < ?))"
+    where = f"eligible=1 AND kind IN (%s) AND ({states} OR (state IN ('kein_treffer','fehler') AND last_search < ?) " \
+            "OR (" + _EARLY.replace("%", "%%") + f" AND last_search < {time.time() - RETRY_SEC}))"
     special = [k for k in ("german", "upgrade", "recode") if cfg[k + "_enabled"]]
     ups = db.items(where % ",".join("?" * len(special)), (*special, cutoff),
                    "state='vorschlag' DESC, kind, "

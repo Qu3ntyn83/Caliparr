@@ -930,3 +930,38 @@ def test_unmappable_download_is_removed_after_a_day(fresh):
     engine.sweep("sonarr", list(q))
     cmds = mock_arr.S["commands"]
     assert [c["name"] for c in cmds] == ["QueueDelete"] * 2 and {c["blocklist"] for c in cmds} == {"true"}
+
+
+def test_failed_download_is_retried_early_with_other_release(fresh):
+    """Nach einem Tag ein anderes Release, höchstens dreimal; ein technisch gescheiterter Import zählt nicht dazu."""
+    db.save_settings({"dry_run": False, "quality_mode": "same_quality", "sonarr_url": "", "max_active": 50, "max_grabs": 50, "max_searches": 50})
+    engine.run()
+    dune = by_title()["Dune (2021)"]
+    first = json.loads(dune["grabbed"])[0]
+    cfg, old = db.settings(), time.time() - engine.RETRY_SEC - 60
+
+    def ids():
+        return {i["id"] for i in engine.candidates(cfg, 50)}
+    engine._fail(dune, "Download fehlgeschlagen: kaputt")
+    mock_arr.S["queue"]["radarr"].clear()
+    assert dune["id"] not in ids() and engine.backlog(cfg)["next"] < time.time() + engine.RETRY_SEC + 5
+    db.update_item(dune["id"], last_search=old)
+    assert dune["id"] in ids() and engine.backlog(cfg)["open"] >= 1
+    engine.run()
+    again = by_title()["Dune (2021)"]
+    assert again["state"] == "geladen" and json.loads(again["grabbed"])[0] != first and json.loads(again["tried"]) == [first]
+    db.update_item(dune["id"], state="fehler", last_search=old, note="Import nach 6 Versuchen nicht abgeschlossen")
+    assert dune["id"] not in ids()
+    db.update_item(dune["id"], note="Download fehlgeschlagen", fails=engine.RETRY_MAX + 1)
+    assert dune["id"] not in ids()                     # Versuche verbraucht: normale Abklingzeit
+    db.update_item(dune["id"], last_search=1)
+    assert dune["id"] in ids()
+
+
+def test_backlog_matches_candidates(fresh):
+    engine.run(scan_only=True)
+    cfg = db.settings()
+    assert engine.backlog(cfg)["open"] == len(engine.candidates(cfg, 1000)) > 0
+    db.conn().execute("UPDATE items SET state='kein_treffer', last_search=?", (time.time() - 86400,))
+    b = engine.backlog(cfg)
+    assert b["open"] == 0 == len(engine.candidates(cfg, 1000)) and b["waiting"] and abs(b["next"] - time.time() - 29 * 86400) < 60

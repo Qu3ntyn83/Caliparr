@@ -49,6 +49,9 @@ async function loadStatus() {
   $("#btnRun").classList.toggle("stop", !!s.running);
   $("#btnRun").classList.toggle("primary", s.running || s.mode === "manual");     // im Selbstlauf ist der Knopf nur eine Zugabe
   const last = s.last_run ? `Letzter Lauf ${new Date(s.last_run * 1000).toLocaleString("de-DE", { dateStyle: "short", timeStyle: "short" })}: ${s.last_result}` : "";
+  const b = s.backlog, day = (ts) => new Date(ts * 1000).toLocaleDateString("de-DE", { day: "numeric", month: "long" });
+  const idle = s.mode !== "manual" && !b.open && !s.running && s.titles
+    ? `Alles durchsucht, gerade gibt es nichts zu tun. ${b.next ? `${nf(b.waiting, 0)} Titel warten auf einen neuen Versuch, die nächsten ab ${day(b.next)}. ` : ""}Neue Filme und Staffeln kommen beim Einlesen von selbst dazu.` : "";
   const p = s.pace, next = s.mode === "manual" ? "Kein Zeitplan." : s.mode === "night" ? `Täglich ${p.run_at} Uhr.` : !p.per_hour ? "Dauerbetrieb aus (0 Titel je Stunde)."
     : `${p.per_hour} Titel je Stunde, ` + (p.full ? "wartet auf freie Download-Plätze." : p.next_min ? `nächster Durchgang in etwa ${p.next_min} min.` : "nächster Durchgang gleich.");
   $("#runInfo").classList.toggle("bad", !!np);
@@ -56,7 +59,8 @@ async function loadStatus() {
       + (np.left_min ? `Läuft wieder, weiter in etwa ${np.left_min} min, wenn es so bleibt.` : "Geht von selbst weiter, sobald es wieder stabil läuft.")
     : s.running ? s.step : !(s.configured.radarr || s.configured.sonarr)
     ? "Zuerst unter Einstellungen Radarr oder Sonarr eintragen."
-    : `Sucht gerade nicht${c.geladen ? `, ${c.geladen} ${c.geladen === 1 ? "Download" : "Downloads"} unterwegs` : ""}. ${next} ${last}`;
+    : idle && !c.geladen ? `${idle} ${last}`
+    : `Sucht gerade nicht${c.geladen ? `, ${c.geladen} ${c.geladen === 1 ? "Download" : "Downloads"} unterwegs` : ""}. ${idle || next} ${last}`;
   $("#ver").textContent = "Caliparr " + s.version;
   const n = { deutsch: s.foreign_titles, vorschlag: c.vorschlag, geladen: c.geladen, fertig: (c.importiert || 0) + (c.warnung || 0), kein_treffer: c.kein_treffer,
     fehler: c.fehler, ausgeschlossen: c.ausgeschlossen };

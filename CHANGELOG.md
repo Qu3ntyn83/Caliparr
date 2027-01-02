@@ -6,6 +6,11 @@
 - GitHub Actions: Tests bei jedem Push, Image für amd64 und arm64
 - Hinweise zu Sicherheit und Mitarbeit, Vorlagen für Issues
 
+## 0.12.0 (2.1.2027)
+
+- Gescheiterte Downloads werden nach einem Tag mit einem anderen Release neu versucht, bis zu dreimal je Titel (bisher erst nach der vollen Abklingzeit)
+- Die Startseite sagt, wenn alles durchsucht ist und wann die nächsten Titel wieder dran sind
+
 ## 0.11.0 (1.1.2027)
 
 - Neu: Pause bei überlastetem Netzlaufwerk (z. B. RAID-Bereinigung). Läuft es wieder 15 Minuten stabil, geht es von selbst weiter; Fristen laufender Downloads verlängern sich um die Pause, ein verpasster Nachtlauf wird nachgeholt

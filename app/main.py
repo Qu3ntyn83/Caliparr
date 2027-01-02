@@ -14,7 +14,7 @@ from fastapi.staticfiles import StaticFiles
 
 from . import arr, bins, db, engine, watch
 
-VERSION = "0.11.0"
+VERSION = "0.12.0"
 STATIC = os.path.join(os.path.dirname(__file__), "static")
 WEB_USER, WEB_PASS = os.environ.get("WEB_USER", ""), os.environ.get("WEB_PASS", "")
 _stop = threading.Event()
@@ -165,7 +165,7 @@ def status():
             "eligible": lib["el"], "upgraded": up["n"], "grown": up["grown"],
             "recoded": rc["n"], "recode_grown": rc["grown"], "german_fixed": ge["n"],
             "foreign_titles": fo["n"], "foreign_files": fo["files"], "dry_run": cfg["dry_run"], "auto_enabled": cfg["auto_enabled"],
-            "mode": _mode(cfg), "pace": _pace(cfg), "nas_pause": watch.info(),
+            "mode": _mode(cfg), "pace": _pace(cfg), "nas_pause": watch.info(), "backlog": engine.backlog(cfg),
             "configured": {s: arr.enabled(s) for s in ("radarr", "sonarr")}}
 
 
@@ -240,7 +240,7 @@ def item_exclude(item_id: int):
 @app.post("/api/items/{item_id}/reset")
 def item_reset(item_id: int):
     _item(item_id)
-    db.update_item(item_id, state="neu", cand="", rejected="", note="", last_search=0, grab_ts=0, blocked_ts=0, forced=0)
+    db.update_item(item_id, state="neu", cand="", rejected="", note="", last_search=0, grab_ts=0, blocked_ts=0, forced=0, fails=0, tried="")
     return _public(db.item(item_id))
 
 
@@ -259,7 +259,7 @@ def reset_state(state: str = "kein_treffer"):
     """Alle Titel eines Zustands zurück auf 'neu', z. B. nach geänderten Regeln."""
     if state not in ("kein_treffer", "vorschlag", "fehler"):
         raise HTTPException(422, "Nur kein_treffer, vorschlag oder fehler")
-    cur = db.conn().execute("UPDATE items SET state='neu', cand='', rejected='', note='', last_search=0 WHERE state=?",
+    cur = db.conn().execute("UPDATE items SET state='neu', cand='', rejected='', note='', last_search=0, fails=0, tried='' WHERE state=?",
                             (state,))
     return {"reset": cur.rowcount}
 

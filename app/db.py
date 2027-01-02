@@ -119,6 +119,10 @@ def init():
     if "imports" not in cols:           # ab 0.10.3: geladene Releases und Importversuche je Download
         c.execute("ALTER TABLE items ADD COLUMN imports TEXT DEFAULT ''")
         c.execute("ALTER TABLE items ADD COLUMN grabbed TEXT DEFAULT ''")
+    if "fails" not in cols:             # ab 0.12.0: Fehlversuche und dabei verbrauchte Releases
+        c.execute("ALTER TABLE items ADD COLUMN fails INTEGER DEFAULT 0")
+        c.execute("ALTER TABLE items ADD COLUMN tried TEXT DEFAULT ''")
+        c.execute("UPDATE items SET fails=1 WHERE state='fehler'")
 
 
 def get(key):
