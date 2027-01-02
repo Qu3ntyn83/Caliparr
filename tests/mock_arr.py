@@ -20,7 +20,7 @@ DE, EN = {"id": 4, "name": "German"}, {"id": 1, "name": "English"}
 
 
 def movie(mid, title, year, gb, runtime, codec="x264", tags=(), langs=(DE, EN), quality=None):
-    return {"id": mid, "title": title, "year": year, "hasFile": True, "runtime": runtime, "tags": list(tags),
+    return {"id": mid, "path": f"/medien/{title}", "title": title, "year": year, "hasFile": True, "runtime": runtime, "tags": list(tags),
             "movieFile": {"id": 100 + mid, "size": int(gb * GB), "quality": copy.deepcopy(quality or BLURAY),
                           "languages": list(langs),
                           "mediaInfo": {"videoCodec": codec, "runTime": f"{runtime // 60}:{runtime % 60:02d}:00",
@@ -117,6 +117,11 @@ def status(system: str, request: Request):
 @app.get("/{system}/api/v3/config/mediamanagement")
 def mm(system: str):
     return {"recycleBin": S["recycle"]}
+
+
+@app.get("/{system}/api/v3/rootfolder")
+def rootfolder(system: str):
+    return [{"path": "/medien/", "freeSpace": int(S.get("free_gb", 9000) * GB)}, {"path": "/leer/", "freeSpace": GB}]
 
 
 @app.get("/{system}/api/v3/tag")

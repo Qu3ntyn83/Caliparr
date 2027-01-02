@@ -44,7 +44,7 @@ def _classify(size, runtime, resolution, tagged, cfg, complete=True, codec="", f
         return "german", ""                   # auch bei unvollständigen Staffeln: ersetzt wird folgenweise
     if not complete:
         return "shrink", "Staffel unvollständig"
-    if cfg["upgrade_enabled"] and resolution and int(rules.res_bucket(resolution)) < int(cfg["upgrade_target"]):
+    if rules.upgrades(cfg, system == "sonarr") and resolution and int(rules.res_bucket(resolution)) < int(cfg["upgrade_target"]):
         return "upgrade", ""
     if cfg["recode_enabled"] and resolution and codec == "av1":
         return "recode", ""
@@ -93,7 +93,9 @@ def scan(system, cfg):
     tag = arr.excluded_tag_id(system, cfg["exclude_tag"])
     seen = set()
     if system == "radarr":
-        for m in arr.get("radarr", "/movie"):
+        movies = arr.get("radarr", "/movie")
+        SPACE["paths"]["radarr"] = [m["path"] for m in movies if m.get("path")]
+        for m in movies:
             f = m.get("movieFile")
             if not (m.get("hasFile") and f):
                 continue
@@ -109,7 +111,9 @@ def scan(system, cfg):
                         langs=rules.audio_langs(f), foreign=int(rules.lacks_german(f)))
     else:
         known = {i["ref"]: i for i in db.items("system='sonarr'")}
-        for s in arr.get("sonarr", "/series"):
+        series = arr.get("sonarr", "/series")
+        SPACE["paths"]["sonarr"] = [s["path"] for s in series if s.get("path")]
+        for s in series:
             seasons = [x for x in s.get("seasons") or []
                        if x.get("seasonNumber") and int((x.get("statistics") or {}).get("episodeFileCount") or 0)]
             # Episodendateien nur holen, wenn eine Staffel neu ist oder sich ihre Größe geändert hat
@@ -307,6 +311,42 @@ def search(item, cfg, budget=10 ** 6):
 KINDS = {"upgrade": "Aufwerten", "recode": "AV1 ersetzen", "german": "Deutsch nachziehen"}
 
 
+# Freier Platz abzüglich Reserve und laufender Downloads, je System in Byte; None = unbekannt oder Reserve aus.
+# paths: Ordner der Filme und Serien, damit nur Stammordner zählen, in denen auch etwas liegt.
+SPACE = {"room": {"radarr": None, "sonarr": None}, "paths": {}, "tight": False}
+
+
+def measure_space(cfg):
+    """Freien Platz neu holen. Ersetzte Dateien liegen erst im Papierkorb, deshalb zählt die volle Größe jedes Downloads."""
+    pending = sum(int((json.loads(i["cand"] or "{}") or {}).get("size") or 0) for i in db.items("state='geladen'"))
+    for system in SPACE["room"]:
+        SPACE["room"][system] = None
+        if not cfg["reserve_gb"] or not arr.enabled(system):
+            continue
+        try:
+            roots = [r for r in arr.get(system, "/rootfolder") or [] if r.get("freeSpace") is not None]
+        except arr.ArrError:
+            continue
+        paths = SPACE["paths"].get(system) or []
+        used = [r for r in roots if any(p.startswith(r["path"].rstrip("/\\")) for p in paths)] or roots
+        if used:
+            SPACE["room"][system] = min(int(r["freeSpace"]) for r in used) - cfg["reserve_gb"] * GB - pending
+
+
+def _fits(system, size, cur_size):
+    """Passt ein Release, ohne die Reserve anzutasten? Was kleiner wird, darf immer."""
+    room = SPACE["room"][system]
+    return size <= cur_size or room is None or size <= room
+
+
+def _no_room(item, size):
+    """Vorschlag stehen lassen, bis Platz ist. Gemeldet wird nur der Beginn, nicht jeder Titel."""
+    db.update_item(item["id"], note=f"wartet auf freien Platz ({size / GB:.1f} GB)")
+    if not SPACE["tight"]:
+        SPACE["tight"] = True
+        db.log("warn", item["system"], "", "Platzreserve erreicht: Was die Bibliothek vergrößert, wartet, bis wieder Platz ist. Verkleinern läuft weiter")
+
+
 def grab(item, cfg, ctx=None, release=None):
     """Lädt den Vorschlag. Ohne frischen Suchtreffer wird neu gesucht, weil Sonarr/Radarr Suchergebnisse nur kurz vorhalten."""
     system = item["system"]
@@ -319,6 +359,11 @@ def grab(item, cfg, ctx=None, release=None):
         ctx, release = search(item, cfg, cfg["max_searches"])
         if release is None:
             raise arr.ArrError("Vorschlag nicht mehr verfügbar")
+        measure_space(cfg)
+    size = json.loads(db.item(item["id"])["cand"])["size"]
+    if not _fits(system, size, ctx["cur_size"]):
+        _no_room(item, size)
+        raise arr.ArrError(f"Zu wenig Platz: {size / GB:.1f} GB würden die Reserve von {cfg['reserve_gb']} GB angreifen")
     releases = release if isinstance(release, list) else [release]
     for rel in releases:
         arr.grab(system, rel)
@@ -758,6 +803,13 @@ RETRY_SEC, RETRY_MAX = 86400, 3
 _EARLY = f"(state='fehler' AND fails<={RETRY_MAX} AND note NOT LIKE 'Import nach %')"
 
 
+def _waiting_sql():
+    """Vorschläge, die die Datei vergrößern und gerade nicht neben die Reserve passen."""
+    size = "COALESCE(json_extract(NULLIF(cand,''),'$.size'),0)"
+    parts = [f"(system='{s}' AND {size}>{int(room)})" for s, room in SPACE["room"].items() if room is not None]
+    return f"(state='vorschlag' AND {size}>cur_size AND ({' OR '.join(parts) or '0'}))"
+
+
 def _kinds(cfg):
     return ["shrink"] + [k for k in ("german", "upgrade", "recode") if cfg[k + "_enabled"]]
 
@@ -767,16 +819,19 @@ def backlog(cfg):
     now, cool = time.time(), cfg["cooldown_days"] * 86400
     kinds, systems = _kinds(cfg), [s for s in ("radarr", "sonarr") if arr.enabled(s)]
     if not systems:
-        return {"open": 0, "next": None, "waiting": 0}
+        return {"open": 0, "next": None, "waiting": 0, "no_room": 0, "growth": 0}
+    no_room, growth = db.conn().execute(
+        f"""SELECT COALESCE(SUM({_waiting_sql()}),0), COALESCE(SUM(MAX(json_extract(cand,'$.size')-cur_size,0)),0)
+            FROM items WHERE eligible=1 AND state='vorschlag' AND cand<>''""").fetchone()
     row = db.conn().execute(
         f"""SELECT COALESCE(SUM(due<=?),0) n, MIN(CASE WHEN due>? THEN due END) nxt, COALESCE(SUM(due>?),0) w FROM (
               SELECT CASE WHEN state='neu' OR (state='vorschlag' AND ?) THEN 0
                           WHEN {_EARLY} THEN last_search+{RETRY_SEC} ELSE last_search+? END due
               FROM items WHERE eligible=1 AND state IN ('neu','vorschlag','kein_treffer','fehler')
-                AND NOT (state='vorschlag' AND ?)
+                AND NOT (state='vorschlag' AND ?) AND NOT {_waiting_sql()}
                 AND kind IN ({",".join("?" * len(kinds))}) AND system IN ({",".join("?" * len(systems))}))""",
         (now, now, now, not cfg["dry_run"], cool, bool(cfg["dry_run"]), *kinds, *systems)).fetchone()
-    return {"open": row["n"], "next": row["nxt"], "waiting": row["w"]}
+    return {"open": row["n"], "next": row["nxt"], "waiting": row["w"], "no_room": no_room, "growth": growth}
 
 
 def candidates(cfg, limit):
@@ -784,7 +839,7 @@ def candidates(cfg, limit):
     Aufwerten und AV1-Ersatz nach niedrigster Auflösung; sind sie an, bekommen sie zusammen die Hälfte der Suchen."""
     cutoff = time.time() - cfg["cooldown_days"] * 86400
     states = "state='neu'" if cfg["dry_run"] else "state IN ('neu','vorschlag')"
-    where = f"eligible=1 AND kind IN (%s) AND ({states} OR (state IN ('kein_treffer','fehler') AND last_search < ?) " \
+    where = f"eligible=1 AND NOT {_waiting_sql()} AND kind IN (%s) AND ({states} OR (state IN ('kein_treffer','fehler') AND last_search < ?) " \
             "OR (" + _EARLY.replace("%", "%%") + f" AND last_search < {time.time() - RETRY_SEC}))"
     special = [k for k in ("german", "upgrade", "recode") if cfg[k + "_enabled"]]
     ups = db.items(where % ",".join("?" * len(special)), (*special, cutoff),
@@ -832,6 +887,9 @@ def run(scan_only=False, budget=None, rescan=True, quiet=False):
         track_all(cfg)
         if not scan_only:
             limit = int(budget) if budget else cfg["max_searches"]
+            measure_space(cfg)
+            if SPACE["tight"] and not db.items(_waiting_sql()):
+                SPACE["tight"] = False
             max_grabs = limit if budget else cfg["max_grabs"]      # im Dauerbetrieb begrenzt nur "gleichzeitig offen"
             active = len(db.items("state='geladen'"))
             blocked, special = set(), 0
@@ -855,8 +913,14 @@ def run(scan_only=False, budget=None, rescan=True, quiet=False):
                     if best and cfg["dry_run"]:
                         proposed += 1
                     elif best:
+                        size = json.loads(db.item(it["id"])["cand"])["size"]
+                        if not _fits(it["system"], size, ctx["cur_size"]):
+                            _no_room(it, size)
+                            continue
                         grab(it, cfg, ctx, best)
                         grabbed += 1
+                        for s, room in SPACE["room"].items():
+                            SPACE["room"][s] = None if room is None else room - size
                 except arr.ArrError as e:
                     db.update_item(it["id"], note=str(e))
                     db.log("warn", it["system"], it["title"], str(e))

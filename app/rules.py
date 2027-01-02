@@ -354,12 +354,17 @@ def _range(ctx, cfg, prefix):
     return n, key
 
 
+def upgrades(cfg, series):
+    """Ist Aufwerten für Serien bzw. Filme eingeschaltet?"""
+    return bool(cfg["upgrade_enabled"]) and cfg["upgrade_scope"] in ("both", "series" if series else "movies")
+
+
 def target_steps(ctx, cfg, own=False):
     """Auflösungen in der Reihenfolge, in der gesucht wird: die Zielauflösung, mit upgrade_fallback danach die kleineren,
     aber nur solche über der vorhandenen. own hängt die vorhandene selbst als letzte an."""
     have, target = res_bucket(ctx["resolution"]), cfg["upgrade_target"]
     steps = []
-    if cfg["upgrade_enabled"] and int(target) > int(have):
+    if upgrades(cfg, ctx.get("season") is not None) and int(target) > int(have):
         steps = [r for r in ("2160", "1080", "720") if int(have) < int(r) <= int(target)]
         if not cfg["upgrade_fallback"]:
             steps = steps[:1]

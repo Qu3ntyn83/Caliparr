@@ -39,12 +39,14 @@ DEFAULTS = {
     "require_recycle_bin": True,
     "force_import": True,           # blockierten Import per manuellem Import durchsetzen
     "import_wait_min": 15,
+    "reserve_gb": 500,              # so viel Platz bleibt frei; was die Bibliothek vergrößert, wartet sonst (0 = aus)
     "nas_guard": True,              # pausieren, solange das Netzlaufwerk überlastet ist (siehe watch.py)
     "give_up_hours": 72,
     "paused_give_up_min": 180,      # so lange im Download-Client angehalten: entfernen und sperren (0 = nie)
     "floors": DEFAULT_FLOORS,
     # Aufwerten: Titel unter der Zielauflösung durch das kleinste Release in Zielauflösung ersetzen
     "upgrade_enabled": False,
+    "upgrade_scope": "both",        # both | movies | series
     "upgrade_target": "1080",       # 720 | 1080 | 2160
     "upgrade_fallback": True,       # kein Treffer in der Zielauflösung: nächstkleinere über der vorhandenen nehmen
     "upgrade_min_gb": 2.0,          # je Film

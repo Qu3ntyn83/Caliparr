@@ -113,6 +113,7 @@ Die Mindestbitrate ist der eigentliche Qualitätsregler. „Gleiche Qualitätsst
 - **Grenzen:** höchstens 3 offene Downloads gleichzeitig; ein von Hand gestarteter Lauf sucht höchstens 20 Titel und lädt höchstens 5.
 - **Abklingzeit:** Nach „kein Treffer“ wird derselbe Titel 30 Tage nicht erneut gesucht. Scheitert ein Download, folgt nach einem Tag ein Versuch mit einem anderen Release, höchstens dreimal je Titel, danach gilt die normale Abklingzeit. Ersetzte Titel werden nie wieder angefasst.
 - **Ausschluss:** Tag `no-shrink` in Radarr/Sonarr oder Knopf „Ausschließen“.
+- **Platzreserve:** Ist weniger als 500 GB frei (einstellbar), wartet alles, was die Bibliothek vergrößert; Verkleinern läuft weiter. Gerechnet wird mit der vollen Größe neuer Dateien und laufender Downloads, weil die alten erst im Papierkorb liegen. Maßgeblich ist der vollste Stammordner, in dem Filme bzw. Serien liegen.
 - **Blockierter Import:** Verweigert Radarr/Sonarr den Import, weil die neue Datei kein Upgrade ist, setzt Caliparr ihn nach 15 Minuten per manuellem Import durch. Abschaltbar.
 - **Überlastetes Netzlaufwerk:** Antwortet die NAS nicht oder nur sehr langsam, etwa bei einer RAID-Bereinigung, sucht, lädt und importiert Caliparr nichts. Läuft sie 15 Minuten stabil, geht es von selbst weiter. Gemessen wird mit einer kleinen Testdatei (`.caliparr-probe`) in den über `RADARR_BIN`, `SONARR_BIN` oder `EXTRA_BIN` eingebundenen Ordnern; ohne sie greift die Pause nicht. Bereits übergebene Downloads laufen im Download-Client weiter. Abschaltbar.
 
@@ -122,7 +123,7 @@ Alle drei sind ab Werk ausgeschaltet.
 
 ### Aufwerten
 
-Titel unter der Zielauflösung (Standard 1080p) werden nicht verkleinert, sondern durch das **kleinste Release in Zielauflösung** ersetzt, das im gewählten Größenbereich liegt (Film: 2 bis 10 GB, Serien: 0,5 bis 3 GB je Folge). Gibt es dort nichts, nimmt Caliparr die nächstkleinere Auflösung, solange sie über der vorhandenen liegt (abschaltbar); dafür gilt statt der Mindestgröße nur die Mindestbitrate. Quelle mindestens WEB-DL, Sprache und Mindestbitrate wie beim Verkleinern. Ist Aufwerten an, bekommt es die Hälfte der Suchen je Lauf. Lässt das Qualitätsprofil in Radarr/Sonarr die Zielstufe nicht zu, wird nichts geladen.
+Titel unter der Zielauflösung (Standard 1080p; wahlweise nur Filme, nur Serien oder beides) werden nicht verkleinert, sondern durch das **kleinste Release in Zielauflösung** ersetzt, das im gewählten Größenbereich liegt (Film: 2 bis 10 GB, Serien: 0,5 bis 3 GB je Folge). Gibt es dort nichts, nimmt Caliparr die nächstkleinere Auflösung, solange sie über der vorhandenen liegt (abschaltbar); dafür gilt statt der Mindestgröße nur die Mindestbitrate. Quelle mindestens WEB-DL, Sprache und Mindestbitrate wie beim Verkleinern. Ist Aufwerten an, bekommt es die Hälfte der Suchen je Lauf. Lässt das Qualitätsprofil in Radarr/Sonarr die Zielstufe nicht zu, wird nichts geladen.
 
 ### Deutsch nachziehen
 

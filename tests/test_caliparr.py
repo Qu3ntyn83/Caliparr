@@ -999,3 +999,36 @@ def test_switching_upgrade_on_searches_known_titles_again(fresh):
     engine.run(scan_only=True)
     assert by_title()["Alt (1999)"]["state"] == "neu" and by_title()["Dune (2021)"]["state"] == "kein_treffer"
     main.PACE.update(credit=0.0, next_scan=0.0)
+
+
+def test_space_reserve_holds_back_growth_only(fresh):
+    db.save_settings({"upgrade_enabled": True, "dry_run": False, "max_grabs": 50, "max_active": 50, "max_searches": 50, "sonarr_url": "",
+                      "quality_mode": "same_quality"})
+    mock_arr.S["free_gb"] = 501                        # 1 GB über der Reserve, das Aufwerten braucht 3 GB
+    engine.run()
+    alt = by_title()["Alt (1999)"]
+    assert alt["state"] == "vorschlag" and "freien Platz" in alt["note"]
+    assert by_title()["Dune (2021)"]["state"] == "geladen"                       # Verkleinern läuft weiter
+    cfg = db.settings()
+    b = engine.backlog(cfg)
+    assert b["no_room"] == 1 and b["growth"] > GB and b["open"] == len(engine.candidates(cfg, 1000))
+    searches = mock_arr.S["searches"]
+    engine.run()
+    assert mock_arr.S["searches"] == searches          # wartende Vorschläge kosten keine Suchen und blockieren nichts
+    assert sum("Platzreserve" in e["msg"] for e in db.conn().execute("SELECT msg FROM events")) == 1
+    with pytest.raises(engine.arr.ArrError, match="Zu wenig Platz"):
+        engine.grab(alt, cfg)
+    mock_arr.S["free_gb"] = 9000
+    engine.run()
+    assert by_title()["Alt (1999)"]["state"] == "geladen"
+
+
+def test_upgrade_scope(fresh):
+    base = dict(CFG, upgrade_enabled=True)
+    for scope, movie, season in (("both", "upgrade", "upgrade"), ("movies", "upgrade", "shrink"), ("series", "shrink", "upgrade")):
+        cfg = dict(base, upgrade_scope=scope)
+        assert engine._classify(9 * GB, 6000, 480, False, cfg, system="radarr")[0] == movie
+        assert engine._classify(9 * GB, 6000, 480, False, cfg, system="sonarr")[0] == season
+    sd = dict(CTX, resolution=480)
+    assert rules.target_steps(sd, dict(base, upgrade_scope="movies"), own=True) == ["1080", "720", "480"]
+    assert rules.target_steps(dict(sd, season=1), dict(base, upgrade_scope="movies"), own=True) == ["480"]

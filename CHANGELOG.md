@@ -6,6 +6,12 @@
 - GitHub Actions: Tests bei jedem Push, Image für amd64 und arm64
 - Hinweise zu Sicherheit und Mitarbeit, Vorlagen für Issues
 
+## 0.14.0 (2.1.2027)
+
+- Neu: Platzreserve (Standard 500 GB). Ist weniger frei, wartet alles, was die Bibliothek vergrößert
+- Aufwerten lässt sich auf Filme oder Serien beschränken
+- Die Startseite zeigt, wie viel Platz die größeren Vorschläge zusammen bräuchten
+
 ## 0.13.0 (2.1.2027)
 
 - Aufwerten: Gibt es in der Zielauflösung nichts, nimmt Caliparr die nächstkleinere über der vorhandenen (abschaltbar)

@@ -129,6 +129,7 @@
         <label class="check"><input type="checkbox" name="upgrade_enabled"> Titel unter der Zielauflösung durch das kleinste Release in Zielauflösung ersetzen</label>
         <label class="check"><input type="checkbox" name="upgrade_fallback"> Gibt es dort nichts, die nächstkleinere Auflösung nehmen (nie kleiner als vorhanden)</label>
         <div class="grid">
+          <label>Aufwerten für<select name="upgrade_scope"><option value="movies">Nur Filme</option><option value="series">Nur Serien</option><option value="both">Filme und Serien</option></select></label>
           <label>Zielauflösung<select name="upgrade_target"><option value="720">720p</option><option value="1080">1080p</option><option value="2160">2160p</option></select></label>
           <label>Film: mindestens (GB)<input name="upgrade_min_gb" type="number" min="0" step="0.1"></label>
           <label>Film: höchstens (GB)<input name="upgrade_max_gb" type="number" min="0" step="0.1"></label>
@@ -163,10 +164,12 @@
         <label class="check"><input type="checkbox" name="force_import"> Blockierten Import nach Wartezeit durchsetzen</label>
         <label class="check"><input type="checkbox" name="nas_guard"> Pausieren, solange das Netzlaufwerk überlastet ist (braucht einen in .env eingetragenen Papierkorb)</label>
         <div class="grid">
+          <label>Platzreserve (GB, 0 = aus)<input name="reserve_gb" type="number" min="0" step="100"></label>
           <label>Wartezeit Import (Minuten)<input name="import_wait_min" type="number" min="1"></label>
           <label>Download aufgeben nach (Stunden)<input name="give_up_hours" type="number" min="1"></label>
           <label>Angehaltenen Download entfernen nach (Minuten, 0 = nie)<input name="paused_give_up_min" type="number" min="0" max="10080"></label>
         </div>
+        <p class="sub">Ist weniger als die Platzreserve frei, wartet alles, was die Bibliothek vergrößert (Aufwerten, teils Deutsch nachziehen und AV1 ersetzen). Verkleinern läuft weiter.</p>
       </fieldset>
       <div class="actions"><button class="primary">Speichern</button><span id="saveRes" class="res"></span></div>
     </form>

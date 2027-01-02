@@ -14,7 +14,7 @@ from fastapi.staticfiles import StaticFiles
 
 from . import arr, bins, db, engine, watch
 
-VERSION = "0.13.0"
+VERSION = "0.14.0"
 STATIC = os.path.join(os.path.dirname(__file__), "static")
 WEB_USER, WEB_PASS = os.environ.get("WEB_USER", ""), os.environ.get("WEB_PASS", "")
 _stop = threading.Event()
@@ -275,7 +275,7 @@ def run(background: BackgroundTasks, scan_only: bool = False):
 # Einstellungen, die an der Auswahl eines Releases nichts ändern
 NEUTRAL = {"radarr_url", "radarr_api_key", "sonarr_url", "sonarr_api_key", "dry_run", "auto_enabled", "run_at", "per_hour", "scan_every_h", "schedule", "bin_keep_days", "paused_give_up_min",
            "max_searches", "max_grabs", "max_active", "cooldown_days", "require_recycle_bin", "force_import",
-           "import_wait_min", "nas_guard", "give_up_hours", "exclude_tag", "german_ep_per_run"}
+           "import_wait_min", "nas_guard", "reserve_gb", "give_up_hours", "exclude_tag", "german_ep_per_run"}
 
 
 @app.post("/api/stop")
@@ -340,6 +340,10 @@ async def put_settings(request: Request):
         raise HTTPException(422, "Bibliothek einlesen: alle 1 bis 168 Stunden")
     if str(body.get("upgrade_target", "1080")) not in ("720", "1080", "2160"):
         raise HTTPException(422, "Zielauflösung: 720, 1080 oder 2160")
+    if str(body.get("upgrade_scope", "both")) not in ("both", "movies", "series"):
+        raise HTTPException(422, "Aufwerten für: both, movies oder series")
+    if "reserve_gb" in body and int(body["reserve_gb"]) < 0:
+        raise HTTPException(422, "Platzreserve: 0 oder mehr GB")
     for k in ("recode_max_gb", "recode_ep_max_gb", "german_max_gb", "german_ep_max_gb"):
         if k in body and float(body[k]) <= 0:
             raise HTTPException(422, "Größenbereich muss größer als 0 sein")
